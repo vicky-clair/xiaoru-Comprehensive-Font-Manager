@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <RootNamespace>ZhiTi.Application</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ZhiTi.Core\ZhiTi.Core.csproj" />
+    <ProjectReference Include="..\ZhiTi.OpenType\ZhiTi.OpenType.csproj" />
+    <ProjectReference Include="..\ZhiTi.Data\ZhiTi.Data.csproj" />
+    <ProjectReference Include="..\ZhiTi.Ipc\ZhiTi.Ipc.csproj" />
+    <ProjectReference Include="..\ZhiTi.Platform\ZhiTi.Platform.csproj" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+</Project>

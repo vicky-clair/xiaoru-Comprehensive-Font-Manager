@@ -1,0 +1,282 @@
+namespace ZhiTi.Core.Models;
+
+/// <summary>OpenType/TrueType 二进制格式非法或越界异常。</summary>
+public sealed class InvalidFontException : Exception
+{
+    public InvalidFontException(string message) : base(message) { }
+    public InvalidFontException(string message, Exception inner) : base(message, inner) { }
+}
+
+/// <summary>字体扫描源配置（系统字体、用户字体、自定义本地目录或 Vault 托管库）。</summary>
+public sealed record FontSource(
+    long Id,
+    string Name,
+    string Path,
+    string Kind, // "System" | "User" | "Folder" | "Vault"
+    bool Recursive,
+    bool Enabled,
+    DateTimeOffset? LastScannedAt = null);
+
+/// <summary>磁盘上的单个字体文件索引记录。</summary>
+public sealed record FontFileRecord(
+    long Id,
+    long SourceId,
+    string Path,
+    string Sha256,
+    long Size,
+    DateTimeOffset LastWriteTimeUtc,
+    FontFormat Format,
+    int FaceCount,
+    FontFileStatus Status,
+    string? ValidationMessage = null);
+
+public sealed record VariableAxisInfo(
+    string Tag,
+    string Name,
+    double MinValue,
+    double DefaultValue,
+    double MaxValue);
+
+public sealed record NameEntry(
+    ushort PlatformId,
+    ushort EncodingId,
+    ushort LanguageId,
+    NameId NameId,
+    string Value);
+
+public sealed record UnicodeRangeInfo(int Start, int End);
+
+public sealed record CharacterSetCoverage(
+    string Name,
+    int PresentCount,
+    int TotalCount,
+    double Percentage,
+    string MissingSample);
+
+public sealed record FontFaceRecord
+{
+    public long Id { get; init; }
+    public long FileId { get; init; }
+    public int FaceIndex { get; init; }
+    public string FilePath { get; init; } = "";
+    public string Sha256 { get; init; } = "";
+    public long FileSize { get; init; }
+    public FontFormat Format { get; init; }
+    public FontFileStatus FileStatus { get; init; }
+    public string? ValidationMessage { get; init; }
+
+    public required string FamilyName
+    {
+        get;
+        init => field = string.IsNullOrWhiteSpace(value)
+            ? "(Unnamed)"
+            : value.Trim();
+    }
+
+    public string SubfamilyName { get; init; } = "Regular";
+    public string? TypographicFamily { get; init; }
+    public string? TypographicSubfamily { get; init; }
+    public string FullName { get; init; } = "";
+    public string PostScriptName { get; init; } = "";
+    public string Version { get; init; } = "";
+    public int Weight { get; init; } = 400;
+    public int Width { get; init; } = 5;
+    public bool IsItalic { get; init; }
+    public bool IsMonospace { get; init; }
+    public bool IsVariable { get; init; }
+    public bool IsColor { get; init; }
+    public string Panose { get; init; } = "";
+    public ushort FsType { get; init; }
+    public string VendorId { get; init; } = "";
+    public string VendorName { get; init; } = "";
+    public string Designer { get; init; } = "";
+    public string Copyright { get; init; } = "";
+    public string LicenseText { get; init; } = "";
+    public string LicenseUrl { get; init; } = "";
+    public string SampleText { get; init; } = "";
+    public int GlyphCount { get; init; }
+    public int UnitsPerEm { get; init; }
+    public short Ascender { get; init; }
+    public short Descender { get; init; }
+    public FontCategory Category { get; init; }
+    public string Scripts { get; init; } = "";          // Comma-separated e.g. "Han,Latin,Kana"
+    public string OpenTypeFeatures { get; init; } = ""; // Comma-separated e.g. "liga,kern,smcp,ss01"
+    public string VariableAxesJson { get; init; } = "";
+    public double Gb2312Coverage { get; init; }
+    public double CjkCoverage { get; init; }
+    public double BasicLatinCoverage { get; init; }
+    public ComplianceRisk ComplianceRisk { get; init; }
+    public long? LicenseId { get; init; }
+    public bool IsFavorite { get; init; }
+    public bool AutoActivate { get; init; }
+    public int Rating { get; init; }
+    public DateTimeOffset IndexedAt { get; init; }
+
+    // Runtime / joined state
+    public ActivationState ActivationState { get; init; }
+    public InstallScope InstallScope { get; init; }
+    public string? RegistryValueName { get; init; }
+
+    public string DisplayFamily => string.IsNullOrWhiteSpace(TypographicFamily) ? FamilyName : TypographicFamily;
+    public string DisplaySubfamily => string.IsNullOrWhiteSpace(TypographicSubfamily) ? SubfamilyName : TypographicSubfamily;
+    public string DisplayName => string.IsNullOrWhiteSpace(FullName) ? $"{DisplayFamily} {DisplaySubfamily}".Trim() : FullName;
+}
+
+public sealed record FontCollection(
+    long Id,
+    string Name,
+    CollectionKind Kind,
+    string? Description = null,
+    string? SmartQueryJson = null,
+    int FaceCount = 0);
+
+public sealed record FontTag(long Id, string Name, string ColorHex);
+
+public sealed record LicenseRecord(
+    long Id,
+    string Vendor,
+    string Product,
+    string LicenseNumber,
+    int Seats,
+    DateOnly? ExpiresOn,
+    string? Notes,
+    string? MatchPattern); // VendorId or family prefix/regex
+
+public sealed record AuditLogEntry(
+    long Id,
+    DateTimeOffset TimestampUtc,
+    string UserName,
+    string MachineName,
+    AuditAction Action,
+    long? FaceId,
+    string TargetName,
+    string DetailJson);
+
+public sealed record FontQueryFilter
+{
+    public static FontQueryFilter Empty { get; } = new();
+
+    public string? SearchText { get; init; }
+    public FontFormat? Format { get; init; }
+    public FontCategory? Category { get; init; }
+    public ActivationState? ActivationState { get; init; }
+    public FontFileStatus? FileStatus { get; init; }
+    public ComplianceRisk? ComplianceRisk { get; init; }
+    public bool? IsVariable { get; init; }
+    public bool? IsMonospace { get; init; }
+    public bool? IsColor { get; init; }
+    public bool? IsFavorite { get; init; }
+    public int? MinWeight { get; init; }
+    public int? MaxWeight { get; init; }
+    public string? Script { get; init; }
+    public long? SourceId { get; init; }
+    public long? CollectionId { get; init; }
+    public long? TagId { get; init; }
+    public string SortBy { get; init; } = "family"; // family, weight, glyphs, recent, coverage
+    public bool SortDescending { get; init; }
+    public int Skip { get; init; }
+    public int Take { get; init; } = 500;
+}
+
+public sealed record FontQueryResult(
+    IReadOnlyList<FontFaceRecord> Items,
+    int TotalCount);
+
+public sealed record DuplicateGroup(
+    string MatchType, // "ExactHash" or "SamePostScript"
+    string Key,
+    IReadOnlyList<FontFaceRecord> Faces);
+
+public sealed record ScanProgress(
+    int TotalDiscovered,
+    int ProcessedFiles,
+    int NewOrUpdatedFiles,
+    int SkippedUnchangedFiles,
+    int CorruptedFiles,
+    string CurrentPath);
+
+public sealed record FontValidationIssue(string Severity, string Code, string Message);
+
+public sealed record FontValidationResult(
+    bool IsValid,
+    FontFileStatus Status,
+    IReadOnlyList<FontValidationIssue> Issues);
+
+public sealed record InstallResult(
+    bool IsSuccess,
+    bool IsConflict,
+    bool PendingReboot,
+    string? InstalledPath,
+    string? ErrorMessage)
+{
+    public static InstallResult Success(string path) => new(true, false, false, path, null);
+    public static InstallResult Conflict(string existingPath) => new(false, true, false, existingPath, $"目标字体已存在: {existingPath}");
+    public static InstallResult DeferredReboot(string path) => new(true, false, true, path, "字体文件正在被占用，已安排在重启后删除。");
+    public static InstallResult Failed(string error) => new(false, false, false, null, error);
+}
+
+public sealed record ActivationResult(bool IsSuccess, int AddedFaces, string? ErrorMessage)
+{
+    public static ActivationResult Ok(int added) => new(true, added, null);
+    public static ActivationResult Failed(string error) => new(false, 0, error);
+}
+
+public sealed record FontEditRequest(
+    string SourcePath,
+    string OutputPath,
+    int FaceIndex,
+    IReadOnlyDictionary<NameId, string>? UpdatedNames = null,
+    ushort? NewFsType = null,
+    ushort LanguageId = 0x0409,
+    bool AlsoUpdateChinese = false,
+    string? ChineseFamilyName = null,
+    string? ChineseFullName = null);
+
+public sealed record FontEditResult(
+    bool IsSuccess,
+    string? OutputPath,
+    string? OldSha256,
+    string? NewSha256,
+    string? ErrorMessage)
+{
+    public static FontEditResult Ok(string outputPath, string oldHash, string newHash) =>
+        new(true, outputPath, oldHash, newHash, null);
+    public static FontEditResult Failed(string error) =>
+        new(false, null, null, null, error);
+}
+
+public enum DocumentFontStatus
+{
+    Ready = 0,                  // Installed or already session-activated
+    ActivatableFromLibrary = 1, // Present in local library/Vault, can be activated in 1 click
+    Missing = 2,                // Not found on this machine
+}
+
+public sealed record DocumentFontUsage(
+    string ReferencedName,
+    DocumentFontStatus Status,
+    FontFaceRecord? MatchedFace,
+    string SourceDetail);
+
+public sealed record DocumentFontCheckResult(
+    string DocumentPath,
+    string DocumentType,
+    IReadOnlyList<DocumentFontUsage> Usages)
+{
+    public int ReadyCount => Usages.Count(u => u.Status == DocumentFontStatus.Ready);
+    public int ActivatableCount => Usages.Count(u => u.Status == DocumentFontStatus.ActivatableFromLibrary);
+    public int MissingCount => Usages.Count(u => u.Status == DocumentFontStatus.Missing);
+}
+
+/// <summary>企业级本地组策略配置（对应注册表 HKLM\SOFTWARE\Policies\ZhiTi\FontManager）。</summary>
+public sealed record EnterprisePolicy(
+    bool AllowSystemInstall = true,
+    bool AllowUserInstall = true,
+    bool AllowFontEditing = true,
+    bool AllowFsTypeEditing = false,
+    IReadOnlyList<string>? AllowedSources = null,
+    IReadOnlyList<string>? BlockedVendors = null,
+    EnterpriseRole DefaultRole = EnterpriseRole.Admin)
+{
+    public static EnterprisePolicy Default { get; } = new();
+}

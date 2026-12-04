@@ -1,0 +1,150 @@
+using Microsoft.Win32;
+using ZhiTi.Core.Models;
+
+namespace ZhiTi.Platform;
+
+/// <summary>
+/// Windows 字体注册表与字体目录管理器：
+/// 负责枚举 HKLM/HKCU 已安装字体，并安全执行用户级/系统级安装、卸载、符号链接拦截、失败回滚与重启延迟删除。
+/// </summary>
+public static class WindowsFontRegistry
+{
+    public const string FontsRegistrySubKey = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts";
+
+    public static string SystemFontsDirectory =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Fonts");
+
+    public static string UserFontsDirectory =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "Windows", "Fonts");
+
+    public static IReadOnlyDictionary<string, (InstallScope Scope, string RegistryName)> EnumerateInstalledFonts()
+    {
+        var map = new Dictionary<string, (InstallScope, string)>(StringComparer.OrdinalIgnoreCase);
+
+        ReadHive(Registry.LocalMachine, SystemFontsDirectory, InstallScope.AllUsers, map);
+        ReadHive(Registry.CurrentUser, UserFontsDirectory, InstallScope.CurrentUser, map);
+
+        return map;
+    }
+
+    private static void ReadHive(
+        RegistryKey hive,
+        string defaultDir,
+        InstallScope scope,
+        Dictionary<string, (InstallScope, string)> map)
+    {
+        try
+        {
+            using var key = hive.OpenSubKey(FontsRegistrySubKey, writable: false);
+            if (key is null) return;
+
+            foreach (string valueName in key.GetValueNames())
+            {
+                if (key.GetValue(valueName) is not string rawPath || string.IsNullOrWhiteSpace(rawPath))
+                    continue;
+
+                string fullPath = Path.IsPathRooted(rawPath)
+                    ? rawPath
+                    : Path.Combine(defaultDir, rawPath);
+
+                map[fullPath] = (scope, valueName);
+            }
+        }
+        catch
+        {
+            // Registry access may fail in restricted environments; return whatever is readable.
+        }
+    }
+
+    public static async Task<InstallResult> InstallToHiveAsync(
+        string sourcePath,
+        string registryValueName,
+        InstallScope scope,
+        bool overwrite,
+        CancellationToken ct = default)
+    {
+        if (!File.Exists(sourcePath))
+            return InstallResult.Failed($"源字体文件不存在: {sourcePath}");
+
+        // Prevent symlink / reparse point attacks
+        var attrs = File.GetAttributes(sourcePath);
+        if ((attrs & FileAttributes.ReparsePoint) != 0)
+            return InstallResult.Failed("安全策略禁止安装符号链接或重解析点指向的字体文件。");
+
+        string targetDir = scope == InstallScope.AllUsers ? SystemFontsDirectory : UserFontsDirectory;
+        Directory.CreateDirectory(targetDir);
+
+        string safeFileName = Path.GetFileName(sourcePath);
+        string targetPath = Path.Combine(targetDir, safeFileName);
+
+        if (File.Exists(targetPath) && !overwrite)
+            return InstallResult.Conflict(targetPath);
+
+        if (!string.Equals(Path.GetFullPath(sourcePath), Path.GetFullPath(targetPath), StringComparison.OrdinalIgnoreCase))
+        {
+            await using var src = File.OpenRead(sourcePath);
+            await using var dst = File.Create(targetPath);
+            await src.CopyToAsync(dst, ct);
+        }
+
+        try
+        {
+            var hive = scope == InstallScope.AllUsers ? Registry.LocalMachine : Registry.CurrentUser;
+            using var key = hive.CreateSubKey(FontsRegistrySubKey, writable: true);
+            string regData = scope == InstallScope.AllUsers ? safeFileName : targetPath;
+            key.SetValue(registryValueName, regData, RegistryValueKind.String);
+
+            _ = NativeMethods.AddFontResourceEx(targetPath, 0, 0);
+            NativeMethods.BroadcastFontChange();
+            return InstallResult.Success(targetPath);
+        }
+        catch (Exception ex)
+        {
+            try { File.Delete(targetPath); } catch { }
+            return InstallResult.Failed($"注册字体失败: {ex.Message}");
+        }
+    }
+
+    public static InstallResult UninstallFromHive(string installedPath, string registryValueName, InstallScope scope)
+    {
+        try
+        {
+            _ = NativeMethods.RemoveFontResourceEx(installedPath, 0, 0);
+
+            var hive = scope == InstallScope.AllUsers ? Registry.LocalMachine : Registry.CurrentUser;
+            using (var key = hive.OpenSubKey(FontsRegistrySubKey, writable: true))
+            {
+                if (key is not null && !string.IsNullOrWhiteSpace(registryValueName))
+                {
+                    key.DeleteValue(registryValueName, throwOnMissingValue: false);
+                }
+            }
+
+            bool deferred = false;
+            if (File.Exists(installedPath))
+            {
+                try
+                {
+                    File.Delete(installedPath);
+                }
+                catch (IOException)
+                {
+                    NativeMethods.MoveFileEx(installedPath, null, NativeMethods.MOVEFILE_DELAY_UNTIL_REBOOT);
+                    deferred = true;
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    NativeMethods.MoveFileEx(installedPath, null, NativeMethods.MOVEFILE_DELAY_UNTIL_REBOOT);
+                    deferred = true;
+                }
+            }
+
+            NativeMethods.BroadcastFontChange();
+            return deferred ? InstallResult.DeferredReboot(installedPath) : InstallResult.Success(installedPath);
+        }
+        catch (Exception ex)
+        {
+            return InstallResult.Failed($"卸载字体失败: {ex.Message}");
+        }
+    }
+}

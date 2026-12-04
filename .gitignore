@@ -1,0 +1,13 @@
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.db
+*.db-shm
+*.db-wal
+TestResults/
+AppPackages/
+BundleArtifacts/
+dist/
+.nuget-local/

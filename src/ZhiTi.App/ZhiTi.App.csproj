@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>ZhiTi.App</RootNamespace>
+    <AssemblyName>ZhiTi.App</AssemblyName>
+    <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Platforms>x64;ARM64</Platforms>
+    <Platform Condition="'$(Platform)' == '' or '$(Platform)' == 'AnyCPU'">x64</Platform>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <RuntimeIdentifiers Condition="'$(Platform)' == 'ARM64'">win-arm64</RuntimeIdentifiers>
+    <SelfContained>false</SelfContained>
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType Condition="'$(EnableMsixPackaging)' != 'true'">None</WindowsPackageType>
+    <EnableMsixTooling Condition="'$(EnableMsixPackaging)' == 'true'">true</EnableMsixTooling>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Manifest Include="$(ApplicationManifest)" />
+    <Content Include="Assets\AppIcon.ico;Assets\Square44x44Logo.png;Assets\AppIcon_256.png;Assets\StoreLogo.png;Assets\Square150x150Logo.png;Assets\Wide310x150Logo.png;Assets\SplashScreen.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" />
+    <PackageReference Include="Microsoft.Graphics.Win2D" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ZhiTi.Core\ZhiTi.Core.csproj" />
+    <ProjectReference Include="..\ZhiTi.OpenType\ZhiTi.OpenType.csproj" />
+    <ProjectReference Include="..\ZhiTi.Data\ZhiTi.Data.csproj" />
+    <ProjectReference Include="..\ZhiTi.Ipc\ZhiTi.Ipc.csproj" />
+    <ProjectReference Include="..\ZhiTi.Platform\ZhiTi.Platform.csproj" />
+    <ProjectReference Include="..\ZhiTi.Application\ZhiTi.Application.csproj" />
+  </ItemGroup>
+</Project>

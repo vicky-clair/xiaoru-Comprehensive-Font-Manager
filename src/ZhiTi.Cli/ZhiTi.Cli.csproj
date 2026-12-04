@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <RootNamespace>ZhiTi.Cli</RootNamespace>
+    <AssemblyName>zhiti</AssemblyName>
+    <ApplicationIcon>..\ZhiTi.App\Assets\AppIcon.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ZhiTi.Core\ZhiTi.Core.csproj" />
+    <ProjectReference Include="..\ZhiTi.OpenType\ZhiTi.OpenType.csproj" />
+    <ProjectReference Include="..\ZhiTi.Data\ZhiTi.Data.csproj" />
+    <ProjectReference Include="..\ZhiTi.Platform\ZhiTi.Platform.csproj" />
+    <ProjectReference Include="..\ZhiTi.Application\ZhiTi.Application.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="System.CommandLine" />
+  </ItemGroup>
+</Project>

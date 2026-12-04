@@ -1,0 +1,25 @@
+<Solution>
+  <Configurations>
+    <Platform Name="Any CPU" />
+    <Platform Name="x64" />
+    <Platform Name="ARM64" />
+  </Configurations>
+  <Folder Name="/src/">
+    <Project Path="src/ZhiTi.Core/ZhiTi.Core.csproj" />
+    <Project Path="src/ZhiTi.OpenType/ZhiTi.OpenType.csproj" />
+    <Project Path="src/ZhiTi.Data/ZhiTi.Data.csproj" />
+    <Project Path="src/ZhiTi.Ipc/ZhiTi.Ipc.csproj" />
+    <Project Path="src/ZhiTi.Platform/ZhiTi.Platform.csproj" />
+    <Project Path="src/ZhiTi.Application/ZhiTi.Application.csproj" />
+    <Project Path="src/ZhiTi.Broker/ZhiTi.Broker.csproj" />
+    <Project Path="src/ZhiTi.Scanner/ZhiTi.Scanner.csproj" />
+    <Project Path="src/ZhiTi.Cli/ZhiTi.Cli.csproj" />
+    <Project Path="src/ZhiTi.App/ZhiTi.App.csproj">
+      <Platform Solution="*|Any CPU" Project="x64" />
+    </Project>
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ZhiTi.OpenType.Tests/ZhiTi.OpenType.Tests.csproj" />
+    <Project Path="tests/ZhiTi.Application.Tests/ZhiTi.Application.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<policyDefinitionResources xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+                           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                           revision="1.0" schemaVersion="1.0"
+                           xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <displayName>Xiaoru Comprehensive Font Manager 企业策略模板</displayName>
+  <description>用于通过组策略或 Microsoft Intune 管理 Xiaoru Comprehensive Font Manager 字体管理工具的安装、编辑和合规策略。</description>
+  <resources>
+    <stringTable>
+      <string id="ZhiTiFontManager">Xiaoru Comprehensive Font Manager</string>
+      <string id="AllowSystemInstall">允许系统级（所有用户）安装字体</string>
+      <string id="AllowSystemInstall_Help">禁用后，用户将无法通过提权助手将字体安装至 %WINDIR%\Fonts。</string>
+      <string id="AllowFontEditing">允许编辑字体元数据（name 表）</string>
+      <string id="AllowFontEditing_Help">禁用后，所有字体元数据编辑与另存为操作将被阻止。</string>
+      <string id="AllowFsTypeEditing">允许修改字体嵌入权限位（OS/2 fsType）</string>
+      <string id="AllowFsTypeEditing_Help">默认禁用。修改 fsType 可能违反商业字体许可协议，仅建议向企业法务授权的管理员开启。</string>
+      <string id="BlockedVendors">禁止安装的字体厂商 ID 列表</string>
+      <string id="BlockedVendors_Help">按行输入禁止终端安装的 OS/2 achVendID 或厂商名称（如 FZ、HY、Monotype）。</string>
+    </stringTable>
+    <presentationTable>
+      <presentation id="BlockedVendors">
+        <multiTextBox refId="BlockedVendorsList">厂商 ID 或名称（每行一个）：</multiTextBox>
+      </presentation>
+    </presentationTable>
+  </resources>
+</policyDefinitionResources>
