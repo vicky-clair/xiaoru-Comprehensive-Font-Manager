@@ -350,6 +350,49 @@ public sealed class ApplicationIntegrationTests : IDisposable
         Assert.Contains(res.Usages, u => u.ReferencedName == "MissingCompressedFont" && u.Status == DocumentFontStatus.Missing);
     }
 
+    [Fact]
+    public async Task ActivationFilterMode_DistinguishesInstalledSessionActivatedAndInactiveFonts()
+    {
+        long sid = await _repo.UpsertSourceAsync(new FontSource(0, "ActSrc", _tempDir, "Folder", true, true));
+
+        async Task<long> InsertFontAsync(string fileName, string family, string zhName, ActivationState state, InstallScope scope)
+        {
+            string p = Path.Combine(_tempDir, fileName);
+            await File.WriteAllBytesAsync(p, CreateSampleTtf(family, "GOOG", "SIL OFL", zhName, 0));
+            var parsed = OpenTypeParser.ParseFile(p);
+            var ids = await _repo.UpsertFileWithFacesAsync(
+                new FontFileRecord(0, sid, parsed.FilePath, parsed.Sha256, parsed.FileSize, parsed.LastWriteTimeUtc, parsed.Format, 1, parsed.Status),
+                parsed.Faces.Select(f => f.Record).ToList());
+            await _repo.UpdateActivationStateAsync(ids[0], state, scope, null);
+            return ids[0];
+        }
+
+        long idInactive = await InsertFontAsync("f_inactive.ttf", "InactiveFont", "未激活体", ActivationState.Inactive, InstallScope.None);
+        long idSession = await InsertFontAsync("f_session.ttf", "SessionFont", "临时激活体", ActivationState.SessionActivated, InstallScope.None);
+        long idUser = await InsertFontAsync("f_user.ttf", "UserFont", "用户安装体", ActivationState.InstalledUser, InstallScope.CurrentUser);
+        long idMachine = await InsertFontAsync("f_machine.ttf", "MachineFont", "系统安装体", ActivationState.InstalledMachine, InstallScope.AllUsers);
+
+        var allRes = await _repo.QueryFacesAsync(new FontQueryFilter { SourceId = sid, ActivationFilter = ActivationFilterMode.All });
+        Assert.Equal(4, allRes.TotalCount);
+
+        var availRes = await _repo.QueryFacesAsync(new FontQueryFilter { SourceId = sid, ActivationFilter = ActivationFilterMode.Available });
+        Assert.Equal(3, availRes.TotalCount);
+        Assert.DoesNotContain(availRes.Items, f => f.Id == idInactive);
+
+        var instRes = await _repo.QueryFacesAsync(new FontQueryFilter { SourceId = sid, ActivationFilter = ActivationFilterMode.Installed });
+        Assert.Equal(2, instRes.TotalCount);
+        Assert.Contains(instRes.Items, f => f.Id == idUser);
+        Assert.Contains(instRes.Items, f => f.Id == idMachine);
+
+        var sessRes = await _repo.QueryFacesAsync(new FontQueryFilter { SourceId = sid, ActivationFilter = ActivationFilterMode.SessionActivated });
+        Assert.Single(sessRes.Items);
+        Assert.Equal(idSession, sessRes.Items[0].Id);
+
+        var inactRes = await _repo.QueryFacesAsync(new FontQueryFilter { SourceId = sid, ActivationFilter = ActivationFilterMode.Inactive });
+        Assert.Single(inactRes.Items);
+        Assert.Equal(idInactive, inactRes.Items[0].Id);
+    }
+
     public void Dispose()
     {
         try { Directory.Delete(_tempDir, recursive: true); } catch { }

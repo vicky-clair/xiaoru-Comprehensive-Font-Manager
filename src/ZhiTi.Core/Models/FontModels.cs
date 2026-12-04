@@ -154,6 +154,16 @@ public sealed record AuditLogEntry(
     string TargetName,
     string DetailJson);
 
+/// <summary>字体激活与安装状态组合筛选模式（区分已安装、已临时激活、已可用与未激活/未安装字体）。</summary>
+public enum ActivationFilterMode
+{
+    All = 0,
+    Available = 1,        // 已安装 + 已临时激活
+    Installed = 2,        // 系统级 + 当前用户级已安装
+    SessionActivated = 3, // 仅会话级临时激活
+    Inactive = 4,         // 未激活 / 未安装
+}
+
 public sealed record FontQueryFilter
 {
     public static FontQueryFilter Empty { get; } = new();
@@ -162,6 +172,7 @@ public sealed record FontQueryFilter
     public FontFormat? Format { get; init; }
     public FontCategory? Category { get; init; }
     public ActivationState? ActivationState { get; init; }
+    public ActivationFilterMode? ActivationFilter { get; init; }
     public FontFileStatus? FileStatus { get; init; }
     public ComplianceRisk? ComplianceRisk { get; init; }
     public bool? IsVariable { get; init; }

@@ -590,7 +590,29 @@ public sealed class SqliteFontRepository : IFontRepository, IDisposable
 
         if (eff.Format is { } fmt) { where.Add("f.format = $fmt"); parameters.Add(("$fmt", (int)fmt)); }
         if (eff.Category is { } cat) { where.Add("ff.category = $cat"); parameters.Add(("$cat", (int)cat)); }
-        if (eff.ActivationState is { } act) { where.Add("ff.activation_state = $act"); parameters.Add(("$act", (int)act)); }
+        if (eff.ActivationFilter is { } actMode && actMode != ActivationFilterMode.All)
+        {
+            switch (actMode)
+            {
+                case ActivationFilterMode.Available:
+                    where.Add("ff.activation_state IN (1, 2, 3)");
+                    break;
+                case ActivationFilterMode.Installed:
+                    where.Add("ff.activation_state IN (2, 3)");
+                    break;
+                case ActivationFilterMode.SessionActivated:
+                    where.Add("ff.activation_state = 1");
+                    break;
+                case ActivationFilterMode.Inactive:
+                    where.Add("ff.activation_state = 0");
+                    break;
+            }
+        }
+        else if (eff.ActivationState is { } act)
+        {
+            where.Add("ff.activation_state = $act");
+            parameters.Add(("$act", (int)act));
+        }
         if (eff.FileStatus is { } st) { where.Add("f.status = $st"); parameters.Add(("$st", (int)st)); }
         if (eff.ComplianceRisk is { } risk) { where.Add("ff.compliance_risk = $risk"); parameters.Add(("$risk", (int)risk)); }
         if (eff.IsVariable is { } v) { where.Add("ff.variable = $var"); parameters.Add(("$var", v ? 1 : 0)); }
@@ -651,6 +673,7 @@ public sealed class SqliteFontRepository : IFontRepository, IDisposable
         Format = user.Format ?? smart.Format,
         Category = user.Category ?? smart.Category,
         ActivationState = user.ActivationState ?? smart.ActivationState,
+        ActivationFilter = user.ActivationFilter ?? smart.ActivationFilter,
         FileStatus = user.FileStatus ?? smart.FileStatus,
         ComplianceRisk = user.ComplianceRisk ?? smart.ComplianceRisk,
         IsVariable = user.IsVariable ?? smart.IsVariable,

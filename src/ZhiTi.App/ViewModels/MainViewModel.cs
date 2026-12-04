@@ -36,6 +36,7 @@ public sealed partial class MainViewModel(
     private CancellationTokenSource? _detailCts;
     private IReadOnlyList<UnicodeRangeInfo> _selectedRanges = [];
     private FontQueryFilter? _lastActiveFilter;
+    private bool _suppressFilterQuery;
     private const int PageSize = 300;
 
     private static readonly string[] KeyboardRowsNormal =
@@ -68,6 +69,7 @@ public sealed partial class MainViewModel(
 
     // Search & Faceted Filters
     [ObservableProperty] public partial string SearchText { get; set; } = "";
+    [ObservableProperty] public partial int SelectedActivationIndex { get; set; }
     [ObservableProperty] public partial int SelectedCategoryIndex { get; set; }
     [ObservableProperty] public partial int SelectedFormatIndex { get; set; }
     [ObservableProperty] public partial int SelectedScriptIndex { get; set; }
@@ -238,7 +240,7 @@ public sealed partial class MainViewModel(
         ActiveTagId = null;
         ActiveCategoryNav = null;
 
-        IsLibraryVisible = tag is "all" or "installed" or "activated" or "favorites" or "vault"
+        IsLibraryVisible = tag is "all" or "installed" or "activated" or "inactive" or "favorites" or "vault"
             || tag.StartsWith("cat:", StringComparison.Ordinal)
             || tag.StartsWith("col:", StringComparison.Ordinal)
             || tag.StartsWith("tag:", StringComparison.Ordinal);
@@ -272,6 +274,7 @@ public sealed partial class MainViewModel(
                 "all" => "全部字体",
                 "installed" => "系统与用户已安装字体",
                 "activated" => "当前会话已激活字体",
+                "inactive" => "未激活 / 未安装字体",
                 "favorites" => "我的收藏",
                 "vault" => "Xiaoru 托管字体库 (Vault)",
                 "compare" => "多字体并排比较",
@@ -285,6 +288,20 @@ public sealed partial class MainViewModel(
             };
         }
 
+        // 左侧状态导航联动顶部状态筛选框，保持视觉与查询一致
+        if (tag is "all" or "installed" or "activated" or "inactive")
+        {
+            _suppressFilterQuery = true;
+            SelectedActivationIndex = tag switch
+            {
+                "installed" => 2,
+                "activated" => 3,
+                "inactive" => 4,
+                _ => 0,
+            };
+            _suppressFilterQuery = false;
+        }
+
         if (IsLibraryVisible) await QueryFontsAsync();
         else if (IsDuplicatesVisible) await LoadDuplicatesAndCorruptedAsync();
         else if (IsComplianceVisible) await LoadComplianceAsync();
@@ -293,6 +310,10 @@ public sealed partial class MainViewModel(
     }
 
     partial void OnSearchTextChanged(string value) => TriggerDebouncedSearch();
+    partial void OnSelectedActivationIndexChanged(int value)
+    {
+        if (!_suppressFilterQuery) _ = QueryFontsAsync();
+    }
     partial void OnSelectedCategoryIndexChanged(int value) => _ = QueryFontsAsync();
     partial void OnSelectedFormatIndexChanged(int value) => _ = QueryFontsAsync();
     partial void OnSelectedScriptIndexChanged(int value) => _ = QueryFontsAsync();
@@ -407,10 +428,12 @@ public sealed partial class MainViewModel(
         };
         bool sortDesc = SelectedSortIndex is 2 or 3 or 4;
 
-        ActivationState? actFilter = ActiveSection switch
+        ActivationFilterMode? activationFilter = SelectedActivationIndex switch
         {
-            "installed" => ActivationState.InstalledMachine,
-            "activated" => ActivationState.SessionActivated,
+            1 => ActivationFilterMode.Available,
+            2 => ActivationFilterMode.Installed,
+            3 => ActivationFilterMode.SessionActivated,
+            4 => ActivationFilterMode.Inactive,
             _ => null,
         };
 
@@ -427,7 +450,7 @@ public sealed partial class MainViewModel(
             IsVariable = OnlyVariable ? true : null,
             IsMonospace = OnlyMonospace ? true : null,
             IsFavorite = ActiveSection == "favorites" ? true : null,
-            ActivationState = actFilter,
+            ActivationFilter = activationFilter,
             SourceId = sourceFilter,
             CollectionId = ActiveCollectionId,
             TagId = ActiveTagId,
@@ -441,31 +464,18 @@ public sealed partial class MainViewModel(
         try
         {
             var res = await repository.QueryFacesAsync(filter, token);
-
-            IReadOnlyList<FontFaceRecord> items = res.Items;
-            int total = res.TotalCount;
-            if (ActiveSection == "installed")
-            {
-                var userRes = await repository.QueryFacesAsync(filter with { ActivationState = ActivationState.InstalledUser, Take = 5000 }, token);
-                var machineRes = res.TotalCount > PageSize
-                    ? await repository.QueryFacesAsync(filter with { Take = 5000 }, token)
-                    : res;
-                items = machineRes.Items.Concat(userRes.Items).OrderBy(f => f.DisplayFamily, StringComparer.OrdinalIgnoreCase).ToList();
-                total = items.Count;
-            }
-
             if (token.IsCancellationRequested) return;
 
             Fonts.Clear();
-            foreach (var face in items)
+            foreach (var face in res.Items)
             {
                 Fonts.Add(new FontFaceViewModel(face, SampleText, PreviewFontSize));
             }
 
-            MatchedCount = total;
+            MatchedCount = res.TotalCount;
             UpdatePaginationState();
             if (SelectedFont is null && Fonts.Count > 0) SelectedFont = Fonts[0];
-            StatusMessage = $"共 {Summary.TotalFaces:N0} 款字体 · 当前筛选命中 {total:N0} 款（已显示 {Fonts.Count:N0} 款）";
+            StatusMessage = $"共 {Summary.TotalFaces:N0} 款字体 · 当前筛选命中 {res.TotalCount:N0} 款（已显示 {Fonts.Count:N0} 款）";
         }
         catch (OperationCanceledException) { }
     }
@@ -473,7 +483,7 @@ public sealed partial class MainViewModel(
     [RelayCommand]
     public async Task LoadMoreFontsAsync()
     {
-        if (!HasMoreFonts || _lastActiveFilter is null || ActiveSection == "installed") return;
+        if (!HasMoreFonts || _lastActiveFilter is null) return;
         var nextFilter = _lastActiveFilter with { Skip = Fonts.Count, Take = PageSize };
         var res = await repository.QueryFacesAsync(nextFilter);
         foreach (var face in res.Items)
@@ -487,7 +497,7 @@ public sealed partial class MainViewModel(
 
     private void UpdatePaginationState()
     {
-        HasMoreFonts = ActiveSection != "installed" && Fonts.Count < MatchedCount;
+        HasMoreFonts = Fonts.Count < MatchedCount;
         int remaining = Math.Max(0, MatchedCount - Fonts.Count);
         LoadMoreButtonLabel = $"加载更多字体（剩余 {remaining:N0} 款）";
     }
