@@ -131,6 +131,7 @@ public sealed class FontPreviewCanvas : UserControl
         Content = _root;
     }
 
+    /// <summary>将当前预览画布离屏渲染并导出为 192 DPI 高清 PNG 图像。</summary>
     public async Task ExportPngAsync(string outputPath)
     {
         float w = Math.Max(640f, (float)_canvas.ActualWidth);
@@ -155,6 +156,7 @@ public sealed class FontPreviewCanvas : UserControl
         ctrl.RefreshView();
     }
 
+    /// <summary>根据字体是否已安装/已激活自动切换 Win2D 硬件画布或 WinUI 私有路径直览引擎。</summary>
     private void RefreshView()
     {
         bool useWin2D = IsInstalledOrActivated && !ContainsRawFilePath(FontFamilySpec);

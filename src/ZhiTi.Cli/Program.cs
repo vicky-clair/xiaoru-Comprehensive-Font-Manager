@@ -9,6 +9,10 @@ using ZhiTi.OpenType;
 
 namespace ZhiTi.Cli;
 
+/// <summary>
+/// 企业级命令行工具入口（zhiti.exe）：
+/// 支持脚本化扫描、按状态/风险检索、完整性校验、静默安装、会话激活、元数据修改、TTC 拆包、WOFF 互转、文档缺字检测、相似字体推荐、全量合规报告与审计哈希链校验。
+/// </summary>
 internal static class Program
 {
     private static readonly JsonSerializerOptions PrettyJson = new() { WriteIndented = true };
@@ -53,22 +57,34 @@ internal static class Program
         });
         root.Subcommands.Add(scanCmd);
 
-        // 2. list
+        // 2. list：支持按关键词、已安装/已激活/未激活状态、高风险过滤及 JSON/表格输出
         var listCmd = new Command("list", "列出已索引的字体");
         var listSearchOpt = new Option<string?>("--search", "-s") { Description = "搜索关键词" };
-        var listInstalledOpt = new Option<bool>("--installed") { Description = "仅显示已安装字体" };
+        var listInstalledOpt = new Option<bool>("--installed") { Description = "仅显示已安装字体（系统级 + 当前用户级）" };
+        var listActivatedOpt = new Option<bool>("--activated") { Description = "仅显示已临时激活字体" };
+        var listInactiveOpt = new Option<bool>("--inactive") { Description = "仅显示未激活/未安装字体" };
         var listHighRiskOpt = new Option<bool>("--high-risk") { Description = "仅显示高风险未授权商业字体" };
         var listFmtOpt = new Option<string>("--format", "-f") { DefaultValueFactory = _ => "table", Description = "输出格式: table | json" };
         listCmd.Options.Add(listSearchOpt);
         listCmd.Options.Add(listInstalledOpt);
+        listCmd.Options.Add(listActivatedOpt);
+        listCmd.Options.Add(listInactiveOpt);
         listCmd.Options.Add(listHighRiskOpt);
         listCmd.Options.Add(listFmtOpt);
         listCmd.SetAction(async (pr, ct) =>
         {
+            ActivationFilterMode? actFilter = pr.GetValue(listInstalledOpt)
+                ? ActivationFilterMode.Installed
+                : pr.GetValue(listActivatedOpt)
+                    ? ActivationFilterMode.SessionActivated
+                    : pr.GetValue(listInactiveOpt)
+                        ? ActivationFilterMode.Inactive
+                        : null;
+
             var filter = new FontQueryFilter
             {
                 SearchText = pr.GetValue(listSearchOpt),
-                ActivationState = pr.GetValue(listInstalledOpt) ? ActivationState.InstalledMachine : null,
+                ActivationFilter = actFilter,
                 ComplianceRisk = pr.GetValue(listHighRiskOpt) ? ComplianceRisk.High : null,
                 Take = 1000,
             };
@@ -277,20 +293,39 @@ internal static class Program
         });
         root.Subcommands.Add(simCmd);
 
-        // 11. report compliance
-        var reportCmd = new Command("report", "导出企业合规报告或清单");
+        // 11. report compliance（全量分页拉取，无 5000 条截断）
+        var reportCmd = new Command("report", "导出全库企业商业字体合规报告 CSV");
         var reportOutOpt = new Option<string>("--out", "-o") { Required = true, Description = "输出 CSV 路径" };
         reportCmd.Options.Add(reportOutOpt);
         reportCmd.SetAction(async (pr, ct) =>
         {
             var exp = host.Services.GetRequiredService<ISpecimenExportService>();
-            var faces = (await repo.QueryFacesAsync(new FontQueryFilter { Take = 5000 }, ct)).Items;
+            var allFaces = new List<FontFaceRecord>();
+            int skip = 0;
+            const int batch = 2000;
+            while (true)
+            {
+                var page = await repo.QueryFacesAsync(new FontQueryFilter { Skip = skip, Take = batch }, ct);
+                allFaces.AddRange(page.Items);
+                skip += page.Items.Count;
+                if (page.Items.Count < batch || allFaces.Count >= page.TotalCount) break;
+            }
             var licenses = await repo.GetLicensesAsync(ct);
-            await exp.ExportComplianceReportCsvAsync(pr.GetValue(reportOutOpt)!, faces, licenses, ct);
-            Console.WriteLine($"合规报告已导出: {pr.GetValue(reportOutOpt)} (共 {faces.Count} 款字体)");
+            await exp.ExportComplianceReportCsvAsync(pr.GetValue(reportOutOpt)!, allFaces, licenses, ct);
+            Console.WriteLine($"合规报告已导出: {pr.GetValue(reportOutOpt)} (共 {allFaces.Count} 款字体)");
             return 0;
         });
         root.Subcommands.Add(reportCmd);
+
+        // 12. audit-verify（校验审计日志 SHA-256 防篡改哈希链）
+        var auditVerifyCmd = new Command("audit-verify", "校验本地安全审计日志的 SHA-256 哈希链完整性");
+        auditVerifyCmd.SetAction(async (_, ct) =>
+        {
+            var res = await repo.VerifyAuditChainAsync(ct);
+            Console.WriteLine(res.IsValid ? $"[通过] {res.Message}" : $"[告警] {res.Message}");
+            return res.IsValid ? 0 : 1;
+        });
+        root.Subcommands.Add(auditVerifyCmd);
 
         return await root.Parse(args).InvokeAsync();
     }

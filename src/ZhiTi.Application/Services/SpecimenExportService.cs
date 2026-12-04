@@ -14,6 +14,7 @@ public sealed class SpecimenExportService(IAuditLog auditLog) : ISpecimenExportS
 {
     private static readonly int[] WaterfallSizes = [10, 12, 14, 18, 24, 30, 36, 48, 60];
 
+    /// <summary>生成可直接在浏览器中打印或另存为 PDF 的独立 HTML5 字体样张（支持目录、瀑布图、字符表、详情单页）。</summary>
     public string GenerateHtmlSpecimen(IReadOnlyList<FontFaceRecord> faces, SpecimenKind kind, string sampleText, double fontSize = 36)
     {
         var sb = new StringBuilder(8192);
@@ -117,6 +118,7 @@ public sealed class SpecimenExportService(IAuditLog auditLog) : ISpecimenExportS
         return sb.ToString();
     }
 
+    /// <summary>将 HTML5 字体样张写入磁盘并记录导出审计日志。</summary>
     public async Task ExportHtmlSpecimenAsync(string outputPath, IReadOnlyList<FontFaceRecord> faces, SpecimenKind kind, string sampleText, double fontSize = 36, CancellationToken ct = default)
     {
         string html = GenerateHtmlSpecimen(faces, kind, sampleText, fontSize);
@@ -126,6 +128,7 @@ public sealed class SpecimenExportService(IAuditLog auditLog) : ISpecimenExportS
         await auditLog.WriteAsync(AuditAction.ExportSpecimen, null, Path.GetFileName(outputPath), new { kind = kind.ToString(), count = faces.Count, outputPath }, ct);
     }
 
+    /// <summary>导出带 UTF-8 BOM 的全字段字体清单 CSV（双击可直接在 Excel 中正确显示中文）。</summary>
     public async Task ExportInventoryCsvAsync(string outputPath, IReadOnlyList<FontFaceRecord> faces, CancellationToken ct = default)
     {
         var sb = new StringBuilder();
@@ -146,6 +149,7 @@ public sealed class SpecimenExportService(IAuditLog auditLog) : ISpecimenExportS
         await File.WriteAllTextAsync(outputPath, sb.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true), ct);
     }
 
+    /// <summary>按高风险优先排序导出企业商业字体合规审计报表 CSV。</summary>
     public async Task ExportComplianceReportCsvAsync(string outputPath, IReadOnlyList<FontFaceRecord> faces, IReadOnlyList<LicenseRecord> licenses, CancellationToken ct = default)
     {
         var licMap = licenses.ToDictionary(l => l.Id);

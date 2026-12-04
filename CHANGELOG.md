@@ -14,11 +14,14 @@
 
 ### 界面体验与核心功能优化 (P1)
 - **彻底重构浅色 / 深色双主题对比度**：修复切换浅色模式时白底上文字不可见问题——将 `RequestedTheme` 作用于根 `ShellPage` 并监听 `ActualThemeChanged` 联动窗口标题栏与预览画布；为所有卡片、列表项、徽章与元数据行配置高对比度 `AppTextPrimaryBrush` / `AppTextSecondaryBrush` 与动态双色 WCAG 徽章画刷。
+- **激活 / 安装 5 态自由筛选**：新增 `ActivationFilterMode`，在顶部筛选栏与左侧导航栏均支持一键区分「全部状态 / 已可用（安装+激活）/ 已安装（系统+用户）/ 已临时激活 / 未激活（未安装）」，可与分类、搜索、收藏和托管库自由组合。
+- **卡片多选与全功能跨模块批量联动**：每张字体卡片支持勾选多选（自动浮现多选快捷条）；批量操作全面打通**批量入库托管库 Vault（自动去重与幂等防重）**、从本地多选字体文件导入 Vault、批量临时激活/停用、批量开启/关闭持久激活、批量用户级安装/卸载、批量收藏/取消收藏、批量加入指定自定义字体集（动态子菜单）、批量贴指定 `#标签`（动态子菜单）、批量加入并排比较、批量转 WOFF 1.0 及批量导出 HTML 样张与 CSV 清单。
 - **中文字体未安装预览增强**：解析并持久化 `english_family`，未安装本地中文字体直接预览优先按英文家族名匹配 DirectWrite。
 - **万级字体库分页与全量导出**：字体列表支持 300/页增量「加载更多」，同时取消 CSV/合规报告导出和文档缺字检测的 5,000 条硬上限。
 - **可变字体预览字重调节**：预览栏新增 100–900 字重滑块，实时联动 Win2D / DirectWrite 渲染。
 - **PDF 1.5+ Flate 压缩对象流缺字扫描**：`DocumentFontAnalyzer` 支持对 PDF 内 `stream..endstream` 的 ZLib 压缩流（`/ObjStm`）进行安全限额解压并提取 `/BaseFont`。
 - **分类器词边界与 TTC 注册表名优化**：避免 `Heidelberg` / `International` / `Monotype` / `Decoder` 等名称被子串误分类；TTC/OTC 集合自动生成标准 `Face1 & Face2 (TrueType)` 联合注册名；Windows 预装商业字库区分标注为需确认商业出版授权。
+- **命令行工具增强（12 命令）**：`zhiti list` 新增 `--installed`（系统+用户）、`--activated`、`--inactive`；`zhiti report` 支持全量分页导出；新增 `zhiti audit-verify` 校验审计日志 SHA-256 哈希链。
 - **并发健壮性**：为 `QueryFontsAsync` 引入取消令牌防旧结果回写，为 `FontWatcherService.FlushPendingAsync` 增加非阻塞互斥锁防止重入，为 `ScanSingleFileAsync` 直接按返回的 `faceId` 精确回查。
 
 ### 工程化与打包

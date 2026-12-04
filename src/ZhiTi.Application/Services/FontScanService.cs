@@ -24,6 +24,7 @@ public sealed class FontScanService(
         ".ttf", ".otf", ".ttc", ".otc", ".woff", ".woff2",
     };
 
+    /// <summary>确保默认字体源存在（Windows 系统字体、当前用户字体、Xiaoru 托管库 Vault）。</summary>
     public async Task EnsureDefaultSourcesAsync(CancellationToken ct = default)
     {
         var existing = await repository.GetSourcesAsync(ct);
@@ -41,6 +42,7 @@ public sealed class FontScanService(
             0, "Xiaoru 托管字体库 (Vault)", vaultService.VaultDirectory, "Vault", Recursive: true, Enabled: true), ct);
     }
 
+    /// <summary>增量扫描全部已启用字体源，随后同步 Windows 注册表安装状态并重算全库合规风险。</summary>
     public async Task<ScanProgress> ScanAllEnabledSourcesAsync(IProgress<ScanProgress>? progress = null, CancellationToken ct = default)
     {
         await EnsureDefaultSourcesAsync(ct);
@@ -65,6 +67,7 @@ public sealed class FontScanService(
         return new ScanProgress(totalDisc, totalProc, totalUpdated, totalSkipped, totalCorrupted, "扫描完成");
     }
 
+    /// <summary>并行增量扫描单个字体源：跳过未变更文件、清理已删除索引、不可信自定义目录优先经隔离进程解析。</summary>
     public async Task<ScanProgress> ScanSourceAsync(FontSource source, IProgress<ScanProgress>? progress = null, CancellationToken ct = default)
     {
         if (!Directory.Exists(source.Path))
@@ -199,6 +202,7 @@ public sealed class FontScanService(
         return new ScanProgress(total, processed, updated, skipped, corrupted, source.Path);
     }
 
+    /// <summary>解析单个字体文件并精确回查其主字面记录（用于实时目录监听与 Vault 入库增量索引）。</summary>
     public async Task<FontFaceRecord?> ScanSingleFileAsync(string path, long sourceId, CancellationToken ct = default)
     {
         FontFileRecord fileRec;

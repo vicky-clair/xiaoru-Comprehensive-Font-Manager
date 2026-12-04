@@ -21,6 +21,7 @@ public sealed class FontInstallService(
 {
     private readonly ConcurrentDictionary<string, int> _sessionActivationCounts = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>执行策略与完整性校验后安装字体（用户级直接写入 HKCU，系统级经独立 UAC 提权代理写入 HKLM）。</summary>
     public async Task<InstallResult> InstallAsync(
         string filePath,
         string registryValueName,
@@ -84,6 +85,7 @@ public sealed class FontInstallService(
         return result;
     }
 
+    /// <summary>卸载指定范围的已安装字体并同步数据库与审计日志。</summary>
     public async Task<InstallResult> UninstallAsync(
         string installedPath,
         string registryValueName,
@@ -103,6 +105,7 @@ public sealed class FontInstallService(
         return result;
     }
 
+    /// <summary>通过 GDI AddFontResourceEx 执行会话级临时激活（不复制文件进系统目录，重启/注销后自动释放）。</summary>
     public async Task<ActivationResult> ActivateAsync(string filePath, long? faceId = null, CancellationToken ct = default)
     {
         if (!File.Exists(filePath))
@@ -131,6 +134,7 @@ public sealed class FontInstallService(
         return ActivationResult.Ok(added);
     }
 
+    /// <summary>通过 GDI RemoveFontResourceEx 停用当前会话临时激活的字体并广播 WM_FONTCHANGE。</summary>
     public async Task<ActivationResult> DeactivateAsync(string filePath, long? faceId = null, CancellationToken ct = default)
     {
         bool ok = NativeMethods.RemoveFontResourceEx(filePath, 0, 0);

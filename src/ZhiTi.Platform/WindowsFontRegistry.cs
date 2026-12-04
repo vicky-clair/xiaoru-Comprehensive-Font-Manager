@@ -17,6 +17,7 @@ public static class WindowsFontRegistry
     public static string UserFontsDirectory =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "Windows", "Fonts");
 
+    /// <summary>枚举 HKLM 与 HKCU 字体注册表中的全部已安装字体（路径不区分大小写映射）。</summary>
     public static IReadOnlyDictionary<string, (InstallScope Scope, string RegistryName)> EnumerateInstalledFonts()
     {
         var map = new Dictionary<string, (InstallScope, string)>(StringComparer.OrdinalIgnoreCase);
@@ -56,6 +57,7 @@ public static class WindowsFontRegistry
         }
     }
 
+    /// <summary>将校验通过的字体文件安装到指定范围目录（用户级或系统级），注册表写入失败时自动回滚删除文件。</summary>
     public static async Task<InstallResult> InstallToHiveAsync(
         string sourcePath,
         string registryValueName,
@@ -108,6 +110,7 @@ public static class WindowsFontRegistry
         }
     }
 
+    /// <summary>从指定范围卸载字体并广播 WM_FONTCHANGE；若文件被其他进程占用则登记系统重启后延迟删除。</summary>
     public static InstallResult UninstallFromHive(string installedPath, string registryValueName, InstallScope scope)
     {
         try
@@ -151,6 +154,7 @@ public static class WindowsFontRegistry
         }
     }
 
+    /// <summary>净化文件名，去除目录遍历段与 Windows 非法文件名字符。</summary>
     public static string SanitizeFileName(string rawName)
     {
         string nameOnly = Path.GetFileName(rawName.Trim());

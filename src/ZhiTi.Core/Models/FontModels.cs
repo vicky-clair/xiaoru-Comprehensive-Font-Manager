@@ -30,6 +30,7 @@ public sealed record FontFileRecord(
     FontFileStatus Status,
     string? ValidationMessage = null);
 
+/// <summary>OpenType 可变字体（fvar）设计轴定义。</summary>
 public sealed record VariableAxisInfo(
     string Tag,
     string Name,
@@ -37,6 +38,7 @@ public sealed record VariableAxisInfo(
     double DefaultValue,
     double MaxValue);
 
+/// <summary>OpenType name 表中的单条多语言名称记录。</summary>
 public sealed record NameEntry(
     ushort PlatformId,
     ushort EncodingId,
@@ -44,8 +46,10 @@ public sealed record NameEntry(
     NameId NameId,
     string Value);
 
+/// <summary>cmap 表解析得到的连续 Unicode 码位区间（闭区间）。</summary>
 public sealed record UnicodeRangeInfo(int Start, int End);
 
+/// <summary>特定字符集（拉丁、GB2312、CJK 等）的覆盖度统计结果。</summary>
 public sealed record CharacterSetCoverage(
     string Name,
     int PresentCount,
@@ -53,6 +57,7 @@ public sealed record CharacterSetCoverage(
     double Percentage,
     string MissingSample);
 
+/// <summary>单个字体字面（Face）的完整元数据、覆盖率、合规状态与运行时激活状态模型。</summary>
 public sealed record FontFaceRecord
 {
     public long Id { get; init; }
@@ -124,6 +129,7 @@ public sealed record FontFaceRecord
     public string DisplayName => string.IsNullOrWhiteSpace(FullName) ? $"{DisplayFamily} {DisplaySubfamily}".Trim() : FullName;
 }
 
+/// <summary>自定义静态字体集或基于 JSON 条件动态评估的智能字体集。</summary>
 public sealed record FontCollection(
     long Id,
     string Name,
@@ -132,8 +138,10 @@ public sealed record FontCollection(
     string? SmartQueryJson = null,
     int FaceCount = 0);
 
+/// <summary>自定义彩色字体标签。</summary>
 public sealed record FontTag(long Id, string Name, string ColorHex);
 
+/// <summary>企业采购的商业字体授权台账记录。</summary>
 public sealed record LicenseRecord(
     long Id,
     string Vendor,
@@ -142,8 +150,9 @@ public sealed record LicenseRecord(
     int Seats,
     DateOnly? ExpiresOn,
     string? Notes,
-    string? MatchPattern); // VendorId or family prefix/regex
+    string? MatchPattern); // VendorId 或家族前缀匹配关键词
 
+/// <summary>安全审计日志单条记录。</summary>
 public sealed record AuditLogEntry(
     long Id,
     DateTimeOffset TimestampUtc,
@@ -164,6 +173,7 @@ public enum ActivationFilterMode
     Inactive = 4,         // 未激活 / 未安装
 }
 
+/// <summary>字体库多维检索过滤与分页参数。</summary>
 public sealed record FontQueryFilter
 {
     public static FontQueryFilter Empty { get; } = new();

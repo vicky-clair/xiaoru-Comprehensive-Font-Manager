@@ -13,6 +13,7 @@ public sealed class FontEditService(
     IPolicyProvider policyProvider,
     IAuditLog auditLog) : IFontEditService
 {
+    /// <summary>在满足企业组策略与 RBAC 角色前提下修改字体 name 表及可选 fsType 位，自动往返校验并原子写入新文件。</summary>
     public async Task<FontEditResult> EditFontAsync(FontEditRequest request, EnterpriseRole callerRole, CancellationToken ct = default)
     {
         var policy = policyProvider.GetCurrentPolicy();
@@ -93,6 +94,7 @@ public sealed class FontEditService(
         }
     }
 
+    /// <summary>将 TTC/OTC 字体集合无损拆包为多个独立 TTF/OTF 文件。</summary>
     public async Task<IReadOnlyList<string>> UnpackCollectionAsync(string ttcPath, string outputDirectory, CancellationToken ct = default)
     {
         if (!File.Exists(ttcPath))
@@ -115,6 +117,7 @@ public sealed class FontEditService(
         return written;
     }
 
+    /// <summary>在 TTF/OTF/TTC 与 WOFF 1.0 之间执行无损格式互转，输出前强制执行往返解析自校验。</summary>
     public async Task<FontEditResult> ConvertFormatAsync(string sourcePath, string outputPath, int faceIndex = 0, CancellationToken ct = default)
     {
         if (!File.Exists(sourcePath))

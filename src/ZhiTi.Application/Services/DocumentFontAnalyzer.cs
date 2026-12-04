@@ -30,6 +30,7 @@ public sealed partial class DocumentFontAnalyzer(IFontRepository repository) : I
     [GeneratedRegex(@"font-family\s*=\s*(?:""([^""]+)""|'([^']+)')", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex XmlFontFamilyAttrRegex();
 
+    /// <summary>分析本地文档引用的全部字体并与全库索引比对，返回「已就绪 / 库中可一键激活 / 本机缺失」清单。</summary>
     public async Task<DocumentFontCheckResult> AnalyzeDocumentAsync(string documentPath, CancellationToken ct = default)
     {
         if (!File.Exists(documentPath))
