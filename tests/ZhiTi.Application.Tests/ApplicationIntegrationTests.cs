@@ -157,10 +157,13 @@ public sealed class ApplicationIntegrationTests : IDisposable
         var vault = new VaultService(Path.Combine(_tempDir, "Vault"), _audit);
         var (p1, existed1) = await vault.ImportToVaultAsync(src);
         var (p2, existed2) = await vault.ImportToVaultAsync(src);
+        var (p3, existed3) = await vault.ImportToVaultAsync(p1); // 已在 Vault 内的文件再次批量入库应直接幂等跳过
 
         Assert.False(existed1);
         Assert.True(existed2);
+        Assert.True(existed3);
         Assert.Equal(p1, p2);
+        Assert.Equal(p1, p3);
 
         var parsed = OpenTypeParser.ParseFile(p1);
         var exporter = new SpecimenExportService(_audit);

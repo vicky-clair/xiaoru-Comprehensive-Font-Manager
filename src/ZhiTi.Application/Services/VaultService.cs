@@ -26,6 +26,13 @@ public sealed class VaultService : IVaultService
         if (!File.Exists(sourcePath))
             throw new FileNotFoundException("源字体文件不存在。", sourcePath);
 
+        string fullSrc = Path.GetFullPath(sourcePath);
+        string fullVault = Path.GetFullPath(VaultDirectory).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        if (fullSrc.StartsWith(fullVault, StringComparison.OrdinalIgnoreCase))
+        {
+            return (fullSrc, true);
+        }
+
         byte[] data = await File.ReadAllBytesAsync(sourcePath, ct);
         string hash = Convert.ToHexStringLower(SHA256.HashData(data));
 

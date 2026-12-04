@@ -310,6 +310,87 @@ public sealed partial class ShellPage : Page
         flyout.ShowAt(anchor);
     }
 
+    private void BatchMenuFlyout_Opening(object sender, object e)
+    {
+        // 动态填充「批量加入自定义字体集」子菜单
+        BatchAddToCollectionSubItem.Items.Clear();
+        foreach (var col in ViewModel.Collections.Where(c => c.Kind == CollectionKind.Static))
+        {
+            var item = new MenuFlyoutItem { Text = col.Name };
+            long cid = col.Id;
+            string cname = col.Name;
+            item.Click += async (_, _) => await ViewModel.BatchAddToCollectionAsync(cid, cname);
+            BatchAddToCollectionSubItem.Items.Add(item);
+        }
+        if (BatchAddToCollectionSubItem.Items.Count == 0)
+            BatchAddToCollectionSubItem.Items.Add(new MenuFlyoutItem { Text = "请先在下方创建自定义字体集", IsEnabled = false });
+
+        // 动态填充「批量贴标签」子菜单
+        BatchAttachTagSubItem.Items.Clear();
+        foreach (var tag in ViewModel.AllTags)
+        {
+            var item = new MenuFlyoutItem { Text = $"#{tag.Name}" };
+            long tid = tag.Id;
+            string tname = tag.Name;
+            item.Click += async (_, _) => await ViewModel.BatchAttachTagAsync(tid, tname);
+            BatchAttachTagSubItem.Items.Add(item);
+        }
+        if (BatchAttachTagSubItem.Items.Count == 0)
+            BatchAttachTagSubItem.Items.Add(new MenuFlyoutItem { Text = "请先在右侧「详情」页创建至少一个标签", IsEnabled = false });
+    }
+
+    private async void BatchPickFilesToVault_Click(object sender, RoutedEventArgs e)
+    {
+        var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.ComputerFolder };
+        foreach (string ext in new[] { ".ttf", ".otf", ".ttc", ".otc", ".woff", ".woff2" })
+            picker.FileTypeFilter.Add(ext);
+        InitializeWithWindow.Initialize(picker, GetHwnd());
+
+        var files = await picker.PickMultipleFilesAsync();
+        if (files is { Count: > 0 })
+        {
+            await ViewModel.ImportFilesToVaultAsync(files.Select(f => f.Path), "多选文件导入托管库 Vault");
+        }
+    }
+
+    private async void BatchConvertWoff_Click(object sender, RoutedEventArgs e)
+    {
+        var picker = new FolderPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
+        picker.FileTypeFilter.Add("*");
+        InitializeWithWindow.Initialize(picker, GetHwnd());
+
+        var folder = await picker.PickSingleFolderAsync();
+        if (folder is not null) await ViewModel.BatchConvertToWoffAsync(folder.Path);
+    }
+
+    private async void BatchExportSpecimen_Click(object sender, RoutedEventArgs e)
+    {
+        var picker = new FileSavePicker
+        {
+            SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
+            SuggestedFileName = "Xiaoru_BatchSpecimen",
+        };
+        picker.FileTypeChoices.Add("可打印 HTML 样张", [".html"]);
+        InitializeWithWindow.Initialize(picker, GetHwnd());
+
+        var file = await picker.PickSaveFileAsync();
+        if (file is not null) await ViewModel.BatchExportSpecimenAsync(file.Path);
+    }
+
+    private async void BatchExportCsv_Click(object sender, RoutedEventArgs e)
+    {
+        var picker = new FileSavePicker
+        {
+            SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
+            SuggestedFileName = "Xiaoru_BatchInventory",
+        };
+        picker.FileTypeChoices.Add("CSV 表格 (Excel)", [".csv"]);
+        InitializeWithWindow.Initialize(picker, GetHwnd());
+
+        var file = await picker.PickSaveFileAsync();
+        if (file is not null) await ViewModel.BatchExportCsvAsync(file.Path);
+    }
+
     private void CopyGlyph_Click(object sender, RoutedEventArgs e)
     {
         if (ViewModel.SelectedGlyph is not { } g) return;

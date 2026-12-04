@@ -64,6 +64,7 @@ public sealed partial class FontFaceViewModel : ObservableObject
 
     public FontFaceRecord Model { get; }
 
+    [ObservableProperty] public partial bool IsChecked { get; set; }
     [ObservableProperty] public partial bool IsFavorite { get; set; }
     [ObservableProperty] public partial bool AutoActivate { get; set; }
     [ObservableProperty] public partial int Rating { get; set; }
@@ -197,6 +198,9 @@ public sealed partial class FontFaceViewModel : ObservableObject
         OnPropertyChanged(nameof(WinUiFontFamily));
     }
 
+    public Action<FontFaceViewModel>? CheckedChangedCallback { get; set; }
+
+    partial void OnIsCheckedChanged(bool value) => CheckedChangedCallback?.Invoke(this);
     partial void OnAutoActivateChanged(bool value) => OnPropertyChanged(nameof(StatusBadgeText));
     partial void OnIsFavoriteChanged(bool value) => OnPropertyChanged(nameof(FavoriteGlyph));
 

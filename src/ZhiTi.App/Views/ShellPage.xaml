@@ -187,9 +187,10 @@
                             <ColumnDefinition Width="516" />
                         </Grid.ColumnDefinitions>
 
-                        <!-- Center: Filter Card + Pill Strip + Crisp Elevated Font List -->
+                        <!-- Center: Filter Card + Pill Strip + Multi-Select Bar + Crisp Elevated Font List -->
                         <Grid Grid.Column="0" RowSpacing="10">
                             <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
@@ -289,13 +290,33 @@
                                             </StackPanel>
                                         </ScrollViewer>
 
-                                        <DropDownButton Grid.Column="1" Content="批量操作">
+                                        <DropDownButton Grid.Column="1" Content="{x:Bind ViewModel.BatchButtonLabel, Mode=OneWay}">
                                             <DropDownButton.Flyout>
-                                                <MenuFlyout>
-                                                    <MenuFlyoutItem Text="批量临时激活当前列表 (Suitcase 模式)" Command="{x:Bind ViewModel.BatchActivateCurrentCommand}" />
-                                                    <MenuFlyoutItem Text="批量停用当前列表已激活字体" Command="{x:Bind ViewModel.BatchDeactivateCurrentCommand}" />
+                                                <MenuFlyout x:Name="BatchMenuFlyout" Opening="BatchMenuFlyout_Opening">
+                                                    <MenuFlyoutItem Text="全选当前列表" Command="{x:Bind ViewModel.SelectAllVisibleCommand}" />
+                                                    <MenuFlyoutItem Text="反选当前列表" Command="{x:Bind ViewModel.InvertSelectionCommand}" />
+                                                    <MenuFlyoutItem Text="清空勾选" Command="{x:Bind ViewModel.ClearSelectionCommand}" />
                                                     <MenuFlyoutSeparator />
-                                                    <MenuFlyoutItem Text="批量安装当前列表到当前用户 (Summitsoft 模式)" Command="{x:Bind ViewModel.BatchInstallUserCurrentCommand}" />
+                                                    <MenuFlyoutItem Text="批量入库托管库 (Vault · 自动去重)" Command="{x:Bind ViewModel.BatchImportToVaultCommand}" />
+                                                    <MenuFlyoutItem Text="从本地多选字体文件导入 Vault..." Click="BatchPickFilesToVault_Click" />
+                                                    <MenuFlyoutSeparator />
+                                                    <MenuFlyoutItem Text="批量临时激活 (Suitcase 模式)" Command="{x:Bind ViewModel.BatchActivateCurrentCommand}" />
+                                                    <MenuFlyoutItem Text="批量停用已激活字体" Command="{x:Bind ViewModel.BatchDeactivateCurrentCommand}" />
+                                                    <MenuFlyoutItem Text="批量开启持久激活（启动自动恢复）" Command="{x:Bind ViewModel.BatchEnableAutoActivateCommand}" />
+                                                    <MenuFlyoutItem Text="批量关闭持久激活" Command="{x:Bind ViewModel.BatchDisableAutoActivateCommand}" />
+                                                    <MenuFlyoutSeparator />
+                                                    <MenuFlyoutItem Text="批量安装到当前用户 (免管理员)" Command="{x:Bind ViewModel.BatchInstallUserCurrentCommand}" />
+                                                    <MenuFlyoutItem Text="批量卸载已安装字体" Command="{x:Bind ViewModel.BatchUninstallCurrentCommand}" />
+                                                    <MenuFlyoutSeparator />
+                                                    <MenuFlyoutItem Text="批量加入收藏" Command="{x:Bind ViewModel.BatchFavoriteCommand}" />
+                                                    <MenuFlyoutItem Text="批量取消收藏" Command="{x:Bind ViewModel.BatchUnfavoriteCommand}" />
+                                                    <MenuFlyoutSubItem x:Name="BatchAddToCollectionSubItem" Text="批量加入自定义字体集" />
+                                                    <MenuFlyoutSubItem x:Name="BatchAttachTagSubItem" Text="批量贴标签 (#Tag)" />
+                                                    <MenuFlyoutSeparator />
+                                                    <MenuFlyoutItem Text="批量加入多字体并排比较 (最多 8 款)" Command="{x:Bind ViewModel.BatchAddToCompareCommand}" />
+                                                    <MenuFlyoutItem Text="批量转换为 WOFF 1.0 网页字体..." Click="BatchConvertWoff_Click" />
+                                                    <MenuFlyoutItem Text="批量导出字体目录样张 (HTML/PDF)..." Click="BatchExportSpecimen_Click" />
+                                                    <MenuFlyoutItem Text="批量导出字体清单 (CSV / Excel)..." Click="BatchExportCsv_Click" />
                                                 </MenuFlyout>
                                             </DropDownButton.Flyout>
                                         </DropDownButton>
@@ -334,9 +355,35 @@
                                 </StackPanel>
                             </ScrollViewer>
 
+                            <!-- Compact Multi-Select Action Bar (auto-hidden when 0 fonts checked) -->
+                            <Border
+                                Grid.Row="2"
+                                Visibility="{x:Bind ViewModel.HasCheckedFonts, Mode=OneWay, Converter={StaticResource BoolToVis}}"
+                                Background="{ThemeResource AppAccentTintBrush}"
+                                BorderBrush="{ThemeResource AppCardBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="12,6">
+                                <Grid ColumnSpacing="8">
+                                    <TextBlock
+                                        Text="{x:Bind ViewModel.CheckedSummaryLabel, Mode=OneWay}"
+                                        FontSize="12"
+                                        FontWeight="SemiBold"
+                                        Foreground="{ThemeResource AppAccentTintTextBrush}"
+                                        VerticalAlignment="Center" />
+                                    <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                                        <Button Content="批量入 Vault" Command="{x:Bind ViewModel.BatchImportToVaultCommand}" Padding="9,3" FontSize="11" Style="{StaticResource AccentButtonStyle}" />
+                                        <Button Content="批量激活" Command="{x:Bind ViewModel.BatchActivateCurrentCommand}" Padding="9,3" FontSize="11" />
+                                        <Button Content="加入对比" Command="{x:Bind ViewModel.BatchAddToCompareCommand}" Padding="9,3" FontSize="11" />
+                                        <Button Content="全选" Command="{x:Bind ViewModel.SelectAllVisibleCommand}" Padding="8,3" FontSize="11" />
+                                        <Button Content="清空" Command="{x:Bind ViewModel.ClearSelectionCommand}" Padding="8,3" FontSize="11" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
                             <!-- Virtualized Live Font Cards -->
                             <ListView
-                                Grid.Row="2"
+                                Grid.Row="3"
                                 ItemsSource="{x:Bind ViewModel.Fonts}"
                                 SelectedItem="{x:Bind ViewModel.SelectedFont, Mode=TwoWay}"
                                 SelectionMode="Single">
@@ -354,26 +401,36 @@
                                             BorderBrush="{ThemeResource AppCardBorderBrush}"
                                             BorderThickness="1"
                                             CornerRadius="10"
-                                            Padding="16,12">
+                                            Padding="14,12">
                                             <Grid RowSpacing="8">
                                                 <Grid.RowDefinitions>
                                                     <RowDefinition Height="Auto" />
                                                     <RowDefinition Height="Auto" />
                                                 </Grid.RowDefinitions>
 
-                                                <Grid Grid.Row="0" ColumnSpacing="10">
+                                                <Grid Grid.Row="0" ColumnSpacing="8">
                                                     <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
                                                         <ColumnDefinition Width="*" />
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
 
-                                                    <StackPanel Spacing="2">
+                                                    <CheckBox
+                                                        Grid.Column="0"
+                                                        IsChecked="{x:Bind IsChecked, Mode=TwoWay}"
+                                                        MinWidth="0"
+                                                        Padding="0"
+                                                        Margin="0,1,2,0"
+                                                        VerticalAlignment="Top"
+                                                        ToolTipService.ToolTip="勾选以参与批量入库、激活、安装、对比或导出" />
+
+                                                    <StackPanel Grid.Column="1" Spacing="2">
                                                         <TextBlock Text="{x:Bind DisplayName}" FontWeight="SemiBold" FontSize="14" Foreground="{ThemeResource AppTextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
                                                         <TextBlock Text="{x:Bind MetaLineSummary}" FontSize="11" Foreground="{ThemeResource AppTextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
                                                     </StackPanel>
 
                                                     <!-- Soft Pastel Fluent 2 Badges -->
-                                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top">
+                                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top">
                                                         <Border Background="{x:Bind RiskBadgeBrush, Mode=OneWay}" CornerRadius="10" Padding="8,3">
                                                             <TextBlock Text="{x:Bind RiskBadgeText}" FontSize="11" FontWeight="SemiBold" Foreground="{x:Bind RiskBadgeForeground, Mode=OneWay}" />
                                                         </Border>
@@ -391,7 +448,7 @@
                                                     Foreground="{ThemeResource AppTextPrimaryBrush}"
                                                     TextTrimming="CharacterEllipsis"
                                                     MaxLines="1"
-                                                    Margin="0,2,0,0" />
+                                                    Margin="28,2,0,0" />
                                             </Grid>
                                         </Border>
                                     </DataTemplate>
@@ -399,7 +456,7 @@
                             </ListView>
 
                             <Button
-                                Grid.Row="3"
+                                Grid.Row="4"
                                 HorizontalAlignment="Stretch"
                                 Content="{x:Bind ViewModel.LoadMoreButtonLabel, Mode=OneWay}"
                                 Command="{x:Bind ViewModel.LoadMoreFontsCommand}"

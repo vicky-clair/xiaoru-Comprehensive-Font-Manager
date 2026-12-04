@@ -146,6 +146,10 @@ public sealed partial class MainViewModel(
     [ObservableProperty] public partial bool IsInfoBannerOpen { get; set; }
     [ObservableProperty] public partial LibrarySummary Summary { get; set; } = new(0, 0, 0, 0, 0, 0, 0);
     [ObservableProperty] public partial int MatchedCount { get; set; }
+    [ObservableProperty] public partial int CheckedCount { get; set; }
+    [ObservableProperty] public partial bool HasCheckedFonts { get; set; }
+    [ObservableProperty] public partial string BatchButtonLabel { get; set; } = "批量操作";
+    [ObservableProperty] public partial string CheckedSummaryLabel { get; set; } = "";
     [ObservableProperty] public partial bool HasMoreFonts { get; set; }
     [ObservableProperty] public partial string LoadMoreButtonLabel { get; set; } = "加载更多字体";
     [ObservableProperty] public partial string AuditChainStatusText { get; set; } = "尚未校验审计日志哈希链";
@@ -469,10 +473,11 @@ public sealed partial class MainViewModel(
             Fonts.Clear();
             foreach (var face in res.Items)
             {
-                Fonts.Add(new FontFaceViewModel(face, SampleText, PreviewFontSize));
+                Fonts.Add(CreateFontItemVm(face));
             }
 
             MatchedCount = res.TotalCount;
+            RefreshCheckedStats();
             UpdatePaginationState();
             if (SelectedFont is null && Fonts.Count > 0) SelectedFont = Fonts[0];
             StatusMessage = $"共 {Summary.TotalFaces:N0} 款字体 · 当前筛选命中 {res.TotalCount:N0} 款（已显示 {Fonts.Count:N0} 款）";
@@ -488,11 +493,64 @@ public sealed partial class MainViewModel(
         var res = await repository.QueryFacesAsync(nextFilter);
         foreach (var face in res.Items)
         {
-            Fonts.Add(new FontFaceViewModel(face, SampleText, PreviewFontSize));
+            Fonts.Add(CreateFontItemVm(face));
         }
         MatchedCount = res.TotalCount;
+        RefreshCheckedStats();
         UpdatePaginationState();
         StatusMessage = $"共 {Summary.TotalFaces:N0} 款字体 · 当前筛选命中 {MatchedCount:N0} 款（已显示 {Fonts.Count:N0} 款）";
+    }
+
+    private FontFaceViewModel CreateFontItemVm(FontFaceRecord face)
+    {
+        var vm = new FontFaceViewModel(face, SampleText, PreviewFontSize)
+        {
+            CheckedChangedCallback = _ => RefreshCheckedStats(),
+        };
+        return vm;
+    }
+
+    public void RefreshCheckedStats()
+    {
+        int count = Fonts.Count(f => f.IsChecked);
+        CheckedCount = count;
+        HasCheckedFonts = count > 0;
+        BatchButtonLabel = count > 0 ? $"批量操作 (已选 {count})" : "批量操作";
+        CheckedSummaryLabel = count > 0 ? $"已勾选 {count} 款字体 · 批量操作将优先作用于已勾选字体" : "";
+    }
+
+    [RelayCommand]
+    public void SelectAllVisible()
+    {
+        foreach (var f in Fonts) f.IsChecked = true;
+        RefreshCheckedStats();
+    }
+
+    [RelayCommand]
+    public void InvertSelection()
+    {
+        foreach (var f in Fonts) f.IsChecked = !f.IsChecked;
+        RefreshCheckedStats();
+    }
+
+    [RelayCommand]
+    public void ClearSelection()
+    {
+        foreach (var f in Fonts) f.IsChecked = false;
+        RefreshCheckedStats();
+    }
+
+    /// <summary>
+    /// 智能决定批量操作目标范围：有勾选时精准作用于已勾选字体，未勾选时回退为当前筛选列表。
+    /// </summary>
+    public (IReadOnlyList<FontFaceViewModel> Targets, string ScopeLabel) GetBatchTargets(int fallbackLimit = 200)
+    {
+        var checkedItems = Fonts.Where(f => f.IsChecked).ToList();
+        if (checkedItems.Count > 0)
+            return (checkedItems, $"已勾选 {checkedItems.Count} 款");
+
+        var list = Fonts.Take(fallbackLimit).ToList();
+        return (list, $"当前列表 {list.Count} 款");
     }
 
     private void UpdatePaginationState()
@@ -628,9 +686,12 @@ public sealed partial class MainViewModel(
     [RelayCommand]
     public async Task BatchActivateCurrentAsync()
     {
+        var (targets, scopeLabel) = GetBatchTargets(200);
+        if (targets.Count == 0) { ShowBanner("当前没有可批量激活的字体。"); return; }
+
         int ok = 0, skipped = 0, failed = 0;
         var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var f in Fonts.Take(200))
+        foreach (var f in targets)
         {
             if (f.ActivationState != ActivationState.Inactive || !seenPaths.Add(f.FilePath))
             {
@@ -642,29 +703,67 @@ public sealed partial class MainViewModel(
             else failed++;
         }
         Summary = await repository.GetSummaryAsync();
-        ShowBanner($"批量激活完成：成功 {ok} 款，跳过已激活/已安装 {skipped} 款，失败 {failed} 款。");
+        ShowBanner($"批量激活完成（{scopeLabel}）：成功 {ok} 款，跳过已激活/已安装 {skipped} 款，失败 {failed} 款。");
     }
 
     [RelayCommand]
     public async Task BatchDeactivateCurrentAsync()
     {
+        var (targets, scopeLabel) = GetBatchTargets(200);
+        if (targets.Count == 0) { ShowBanner("当前没有可批量停用的字体。"); return; }
+
         int ok = 0, skipped = 0;
-        foreach (var f in Fonts.Take(200))
+        foreach (var f in targets)
         {
             if (f.ActivationState != ActivationState.SessionActivated) { skipped++; continue; }
             var res = await installService.DeactivateAsync(f.FilePath, f.Id);
             if (res.IsSuccess) { f.ActivationState = ActivationState.Inactive; ok++; }
         }
         Summary = await repository.GetSummaryAsync();
-        ShowBanner($"批量停用完成：已停用 {ok} 款会话字体，跳过 {skipped} 款。");
+        ShowBanner($"批量停用完成（{scopeLabel}）：已停用 {ok} 款会话字体，跳过 {skipped} 款。");
+    }
+
+    [RelayCommand]
+    public async Task BatchEnableAutoActivateAsync() => await BatchSetAutoActivateAsync(true);
+
+    [RelayCommand]
+    public async Task BatchDisableAutoActivateAsync() => await BatchSetAutoActivateAsync(false);
+
+    private async Task BatchSetAutoActivateAsync(bool enable)
+    {
+        var (targets, scopeLabel) = GetBatchTargets(200);
+        if (targets.Count == 0) { ShowBanner("当前没有可操作的字体。"); return; }
+
+        int updated = 0, activated = 0;
+        foreach (var f in targets)
+        {
+            if (f.AutoActivate != enable)
+            {
+                await repository.SetAutoActivateAsync(f.Id, enable);
+                f.AutoActivate = enable;
+                updated++;
+            }
+            if (enable && f.ActivationState == ActivationState.Inactive)
+            {
+                var res = await installService.ActivateAsync(f.FilePath, f.Id);
+                if (res.IsSuccess) { f.ActivationState = ActivationState.SessionActivated; activated++; }
+            }
+        }
+        Summary = await repository.GetSummaryAsync();
+        ShowBanner(enable
+            ? $"批量开启持久激活完成（{scopeLabel}）：更新 {updated} 款，立即会话激活 {activated} 款。"
+            : $"批量关闭持久激活完成（{scopeLabel}）：已更新 {updated} 款字体。");
     }
 
     [RelayCommand]
     public async Task BatchInstallUserCurrentAsync()
     {
+        var (targets, scopeLabel) = GetBatchTargets(100);
+        if (targets.Count == 0) { ShowBanner("当前没有可批量安装的字体。"); return; }
+
         int ok = 0, skipped = 0, failed = 0;
         var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var f in Fonts.Take(100))
+        foreach (var f in targets)
         {
             if (f.CanUninstall || !seenPaths.Add(f.FilePath)) { skipped++; continue; }
             var res = await installService.InstallAsync(f.FilePath, f.Model.RegistryValueName ?? "", InstallScope.CurrentUser, overwrite: false);
@@ -678,7 +777,156 @@ public sealed partial class MainViewModel(
             else failed++;
         }
         Summary = await repository.GetSummaryAsync();
-        ShowBanner($"按类/集合批量用户级安装完成：成功 {ok} 款，跳过已存在 {skipped} 款，失败/被策略拦截 {failed} 款。");
+        ShowBanner($"批量用户级安装完成（{scopeLabel}）：成功 {ok} 款，跳过已存在 {skipped} 款，失败/被策略拦截 {failed} 款。");
+    }
+
+    [RelayCommand]
+    public async Task BatchUninstallCurrentAsync()
+    {
+        var (targets, scopeLabel) = GetBatchTargets(100);
+        if (targets.Count == 0) { ShowBanner("当前没有可批量卸载的字体。"); return; }
+
+        int ok = 0, skipped = 0, failed = 0, pendingReboot = 0;
+        var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var f in targets)
+        {
+            if (!f.CanUninstall || !seenPaths.Add(f.FilePath)) { skipped++; continue; }
+            var res = await installService.UninstallAsync(f.FilePath, f.Model.RegistryValueName ?? "", f.InstallScope);
+            if (res.IsSuccess)
+            {
+                f.ActivationState = ActivationState.Inactive;
+                f.InstallScope = InstallScope.None;
+                ok++;
+                if (res.PendingReboot) pendingReboot++;
+            }
+            else failed++;
+        }
+        Summary = await repository.GetSummaryAsync();
+        string rebootNote = pendingReboot > 0 ? $"（其中 {pendingReboot} 款将在重启后删除）" : "";
+        ShowBanner($"批量卸载完成（{scopeLabel}）：成功卸载 {ok} 款{rebootNote}，跳过未安装 {skipped} 款，失败 {failed} 款。");
+    }
+
+    [RelayCommand]
+    public async Task BatchImportToVaultAsync()
+    {
+        var (targets, scopeLabel) = GetBatchTargets(200);
+        if (targets.Count == 0) { ShowBanner("当前没有可批量入库 Vault 的字体。"); return; }
+
+        var uniquePaths = targets
+            .Select(f => f.FilePath)
+            .Where(p => !string.IsNullOrWhiteSpace(p) && File.Exists(p))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (uniquePaths.Count == 0) { ShowBanner("所选字体文件不存在，无法入库 Vault。"); return; }
+
+        await ImportFilesToVaultAsync(uniquePaths, $"批量入库托管库 Vault（{scopeLabel}）");
+    }
+
+    [RelayCommand]
+    public async Task BatchFavoriteAsync() => await BatchSetFavoriteAsync(true);
+
+    [RelayCommand]
+    public async Task BatchUnfavoriteAsync() => await BatchSetFavoriteAsync(false);
+
+    private async Task BatchSetFavoriteAsync(bool isFavorite)
+    {
+        var (targets, scopeLabel) = GetBatchTargets(200);
+        if (targets.Count == 0) { ShowBanner("当前没有可操作的字体。"); return; }
+
+        int changed = 0;
+        foreach (var f in targets)
+        {
+            if (f.IsFavorite == isFavorite) continue;
+            await repository.SetFavoriteAsync(f.Id, isFavorite);
+            f.IsFavorite = isFavorite;
+            changed++;
+        }
+        ShowBanner(isFavorite
+            ? $"批量收藏完成（{scopeLabel}）：新增收藏 {changed} 款字体。"
+            : $"批量取消收藏完成（{scopeLabel}）：已取消 {changed} 款收藏。");
+    }
+
+    public async Task BatchAddToCollectionAsync(long collectionId, string collectionName)
+    {
+        var (targets, scopeLabel) = GetBatchTargets(200);
+        if (targets.Count == 0) { ShowBanner("当前没有可加入字体集的字体。"); return; }
+
+        foreach (var f in targets)
+        {
+            await repository.AddFaceToCollectionAsync(collectionId, f.Id);
+        }
+        await RefreshMetadataCollectionsAsync();
+        ShowBanner($"批量加入字体集完成（{scopeLabel}）：已将 {targets.Count} 款字体加入 “{collectionName}”。");
+    }
+
+    public async Task BatchAttachTagAsync(long tagId, string tagName)
+    {
+        var (targets, scopeLabel) = GetBatchTargets(200);
+        if (targets.Count == 0) { ShowBanner("当前没有可贴标签的字体。"); return; }
+
+        foreach (var f in targets)
+        {
+            await repository.AddTagToFaceAsync(f.Id, tagId);
+        }
+        if (SelectedFont is not null) await LoadTagsForSelectedAsync(SelectedFont.Id);
+        ShowBanner($"批量贴标签完成（{scopeLabel}）：已为 {targets.Count} 款字体贴上 #{tagName}。");
+    }
+
+    [RelayCommand]
+    public async Task BatchAddToCompareAsync()
+    {
+        var (targets, _) = GetBatchTargets(8);
+        if (targets.Count == 0) { ShowBanner("当前没有可加入比较的字体。"); return; }
+
+        int added = 0;
+        foreach (var f in targets)
+        {
+            if (CompareFonts.Count >= 8) break;
+            if (CompareFonts.Any(x => x.Id == f.Id)) continue;
+            CompareFonts.Add(new FontFaceViewModel(f.Model, SampleText, PreviewFontSize));
+            added++;
+        }
+        await NavigateToSectionAsync("compare");
+        ShowBanner($"已批量加入 {added} 款字体到并排比较（当前共 {CompareFonts.Count}/8 款）。");
+    }
+
+    public async Task BatchConvertToWoffAsync(string outputDir)
+    {
+        var (targets, scopeLabel) = GetBatchTargets(100);
+        if (targets.Count == 0 || string.IsNullOrWhiteSpace(outputDir)) return;
+
+        Directory.CreateDirectory(outputDir);
+        int ok = 0, skipped = 0, failed = 0;
+        var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var f in targets)
+        {
+            if (!f.CanConvertToWoff || !seenPaths.Add(f.FilePath)) { skipped++; continue; }
+            string baseName = Path.GetFileNameWithoutExtension(f.FilePath);
+            string outPath = Path.Combine(outputDir, $"{baseName}.woff");
+            var res = await editService.ConvertFormatAsync(f.FilePath, outPath, f.Model.FaceIndex);
+            if (res.IsSuccess) ok++;
+            else failed++;
+        }
+        ShowBanner($"批量转 WOFF 1.0 完成（{scopeLabel}）：成功 {ok} 个，跳过不支持/重复 {skipped} 个，失败 {failed} 个，输出目录：{outputDir}");
+    }
+
+    public async Task BatchExportSpecimenAsync(string outputPath)
+    {
+        var (targets, scopeLabel) = GetBatchTargets(80);
+        if (targets.Count == 0) { ShowBanner("当前没有可导出的字体。"); return; }
+
+        await specimenService.ExportHtmlSpecimenAsync(outputPath, targets.Select(f => f.Model).ToList(), SpecimenKind.Catalog, SampleText, PreviewFontSize);
+        ShowBanner($"已批量导出字体样张（{scopeLabel}）至：{outputPath}");
+    }
+
+    public async Task BatchExportCsvAsync(string outputPath)
+    {
+        var (targets, scopeLabel) = GetBatchTargets(500);
+        if (targets.Count == 0) { ShowBanner("当前没有可导出的字体。"); return; }
+
+        await specimenService.ExportInventoryCsvAsync(outputPath, targets.Select(f => f.Model).ToList());
+        ShowBanner($"已批量导出字体清单 CSV（{scopeLabel}）至：{outputPath}");
     }
 
     [RelayCommand]
@@ -773,7 +1021,7 @@ public sealed partial class MainViewModel(
         await ImportFilesToVaultAsync([font.FilePath]);
     }
 
-    public async Task ImportFilesToVaultAsync(IEnumerable<string> paths)
+    public async Task ImportFilesToVaultAsync(IEnumerable<string> paths, string? label = null)
     {
         var vaultSrc = Sources.FirstOrDefault(s => s.Kind == "Vault");
         if (vaultSrc is null)
@@ -784,18 +1032,27 @@ public sealed partial class MainViewModel(
         }
         if (vaultSrc is null) return;
 
-        int imported = 0, existed = 0;
+        int imported = 0, existed = 0, failed = 0;
         foreach (string p in paths)
         {
             if (!File.Exists(p)) continue;
-            var (vaultPath, already) = await vaultService.ImportToVaultAsync(p);
-            if (already) existed++; else imported++;
-            await scanService.ScanSingleFileAsync(vaultPath, vaultSrc.Id);
+            try
+            {
+                var (vaultPath, already) = await vaultService.ImportToVaultAsync(p);
+                if (already) existed++; else imported++;
+                await scanService.ScanSingleFileAsync(vaultPath, vaultSrc.Id);
+            }
+            catch
+            {
+                failed++;
+            }
         }
 
         Summary = await repository.GetSummaryAsync();
         await QueryFontsAsync();
-        ShowBanner($"托管库 (Vault) 导入完成：新增 {imported} 个，去重跳过 {existed} 个。");
+        string prefix = string.IsNullOrWhiteSpace(label) ? "托管库 (Vault) 导入完成" : $"{label}完成";
+        string failSuffix = failed > 0 ? $"，失败 {failed} 个" : "";
+        ShowBanner($"{prefix}：新增 {imported} 个，去重/已在库跳过 {existed} 个{failSuffix}。");
     }
 
     [RelayCommand]
