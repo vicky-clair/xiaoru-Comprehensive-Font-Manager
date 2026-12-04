@@ -15,7 +15,7 @@ public interface IFontRepository
     // Files & Faces
     Task<FontFileRecord?> GetFileByPathAsync(string path, CancellationToken ct = default);
     Task<IReadOnlyList<FontFileRecord>> GetFilesBySourceAsync(long sourceId, CancellationToken ct = default);
-    Task UpsertFileWithFacesAsync(FontFileRecord file, IReadOnlyList<FontFaceRecord> faces, CancellationToken ct = default);
+    Task<IReadOnlyList<long>> UpsertFileWithFacesAsync(FontFileRecord file, IReadOnlyList<FontFaceRecord> faces, CancellationToken ct = default);
     Task DeleteFileAsync(long fileId, CancellationToken ct = default);
 
     Task<FontQueryResult> QueryFacesAsync(FontQueryFilter filter, CancellationToken ct = default);
@@ -23,6 +23,7 @@ public interface IFontRepository
     Task SetFavoriteAsync(long faceId, bool isFavorite, CancellationToken ct = default);
     Task SetAutoActivateAsync(long faceId, bool autoActivate, CancellationToken ct = default);
     Task<IReadOnlyList<FontFaceRecord>> GetAutoActivateFacesAsync(CancellationToken ct = default);
+    Task ResetSessionActivationsAsync(CancellationToken ct = default);
     Task SetRatingAsync(long faceId, int rating, CancellationToken ct = default);
     Task UpdateActivationStateAsync(long faceId, ActivationState state, InstallScope scope, string? registryValueName, CancellationToken ct = default);
     Task SyncInstalledStatesAsync(IReadOnlyDictionary<string, (InstallScope Scope, string RegistryName)> installedByPath, CancellationToken ct = default);
@@ -54,6 +55,7 @@ public interface IFontRepository
     // Audit Log
     Task WriteAuditAsync(AuditLogEntry entry, CancellationToken ct = default);
     Task<IReadOnlyList<AuditLogEntry>> GetAuditLogsAsync(int take = 200, CancellationToken ct = default);
+    Task<AuditChainVerification> VerifyAuditChainAsync(CancellationToken ct = default);
 
     // Stats
     Task<LibrarySummary> GetSummaryAsync(CancellationToken ct = default);

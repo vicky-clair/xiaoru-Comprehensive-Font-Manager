@@ -29,7 +29,7 @@ public sealed class ElevatedBrokerClient(ILogger<ElevatedBrokerClient> logger) :
     {
         if (IsCurrentProcessElevated())
         {
-            return await WindowsFontRegistry.InstallToHiveAsync(sourcePath, registryValueName, InstallScope.AllUsers, overwrite, ct);
+            return await WindowsFontRegistry.InstallToHiveAsync(sourcePath, registryValueName, InstallScope.AllUsers, overwrite, ct: ct);
         }
 
         try

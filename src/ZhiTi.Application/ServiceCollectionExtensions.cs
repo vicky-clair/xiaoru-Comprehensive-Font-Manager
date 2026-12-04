@@ -30,6 +30,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IFontRepository>(_ => new SqliteFontRepository(dbPath));
         services.AddSingleton<IPolicyProvider, RegistryPolicyProvider>();
         services.AddSingleton<IElevatedBrokerClient, ElevatedBrokerClient>();
+        services.AddSingleton<IIsolatedScannerClient, IsolatedScannerClient>();
         services.AddSingleton<IAuditLog, AuditLogService>();
         services.AddSingleton<IVaultService>(sp => new VaultService(vaultDir, sp.GetRequiredService<IAuditLog>()));
         services.AddSingleton<IFontInstallService, FontInstallService>();

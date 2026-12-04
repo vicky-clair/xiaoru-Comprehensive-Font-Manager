@@ -1,5 +1,5 @@
 param(
-    [string]$Version = "1.0.0",
+    [string]$Version = "1.1.0",
     [string]$NuGetSource = ""
 )
 
@@ -152,7 +152,7 @@ Compress-Archive -Path "$StageSc\*" -DestinationPath $zipPath -CompressionLevel 
 Write-Host "==> Building Dual-Mode Windows Installer EXE with Inno Setup (ISCC)..." -ForegroundColor Cyan
 $iscc = Get-Command iscc.exe -ErrorAction SilentlyContinue
 if ($iscc) {
-    & $iscc.Source "$Root\build\ZhiTiFontManager.iss"
+    & $iscc.Source "/DMyAppVersion=$Version" "$Root\build\ZhiTiFontManager.iss"
     if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
 } else {
     Write-Warning "ISCC.exe not found; skipped Setup EXE compilation."

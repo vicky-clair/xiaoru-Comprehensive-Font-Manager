@@ -63,6 +63,7 @@ public static class OpenTypeParser
                 Format = FontFormat.Woff2,
                 FileStatus = FontFileStatus.Valid,
                 FamilyName = fallbackFamily,
+                EnglishFamilyName = fallbackFamily,
                 FullName = fallbackFamily,
                 SubfamilyName = "Regular",
                 Category = FontCategory.Uncategorized,
@@ -107,6 +108,26 @@ public static class OpenTypeParser
 
                 var parsedFace = ParseSingleFace(sfntBytes, dir, idx, filePath, sha256, rawBytes.Length, format, validation, preferredLang);
                 parsedFaces.Add(parsedFace);
+            }
+
+            // TTC/OTC 集合在 Windows 注册表中统一使用 "Face1 & Face2 (TrueType/OpenType)" 格式
+            if (isCollection && parsedFaces.Count > 1)
+            {
+                string regSuffix = format == FontFormat.OpenTypeCollection ? "(OpenType)" : "(TrueType)";
+                var distinctNames = parsedFaces
+                    .Select(f => f.Record.FullName)
+                    .Where(n => !string.IsNullOrWhiteSpace(n))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                if (distinctNames.Count > 1)
+                {
+                    string combinedReg = $"{string.Join(" & ", distinctNames)} {regSuffix}";
+                    for (int i = 0; i < parsedFaces.Count; i++)
+                    {
+                        var pf = parsedFaces[i];
+                        parsedFaces[i] = pf with { Record = pf.Record with { RegistryValueName = combinedReg } };
+                    }
+                }
             }
 
             string? summaryMsg = messages.Count > 0 ? string.Join("; ", messages) : null;
@@ -176,6 +197,9 @@ public static class OpenTypeParser
 
         string fallbackName = Path.GetFileNameWithoutExtension(filePath);
         string family = names.Best(NameId.Family, preferredLang) ?? fallbackName;
+        string englishFamily = names.Best(NameId.TypographicFamily, NameTableParser.LangEnUs)
+                               ?? names.Best(NameId.Family, NameTableParser.LangEnUs)
+                               ?? family;
         string subfamily = names.Best(NameId.Subfamily, preferredLang) ?? "Regular";
         string? typoFamily = names.Best(NameId.TypographicFamily, preferredLang);
         string? typoSubfamily = names.Best(NameId.TypographicSubfamily, preferredLang);
@@ -218,6 +242,7 @@ public static class OpenTypeParser
             FileStatus = validation.Status,
             ValidationMessage = validation.Issues.Count > 0 ? string.Join("; ", validation.Issues.Select(i => i.Message)) : null,
             FamilyName = family,
+            EnglishFamilyName = englishFamily,
             SubfamilyName = subfamily,
             TypographicFamily = typoFamily,
             TypographicSubfamily = typoSubfamily,
@@ -271,6 +296,7 @@ public static class OpenTypeParser
             FileStatus = FontFileStatus.Corrupted,
             ValidationMessage = error,
             FamilyName = fallbackName,
+            EnglishFamilyName = fallbackName,
             FullName = fallbackName,
             Category = FontCategory.Uncategorized,
             ComplianceRisk = ComplianceRisk.Unknown,

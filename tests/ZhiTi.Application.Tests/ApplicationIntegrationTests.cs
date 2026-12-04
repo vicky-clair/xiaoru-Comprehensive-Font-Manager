@@ -1,9 +1,13 @@
+using System.IO.Compression;
+using System.Text;
+using Microsoft.Data.Sqlite;
 using ZhiTi.Application.Services;
 using ZhiTi.Core.Interfaces;
 using ZhiTi.Core.Models;
 using ZhiTi.Data;
 using ZhiTi.OpenType;
 using ZhiTi.OpenType.Tables;
+using ZhiTi.Platform;
 using Xunit;
 
 namespace ZhiTi.Application.Tests;
@@ -249,6 +253,101 @@ public sealed class ApplicationIntegrationTests : IDisposable
         var toTtf = await editSvc.ConvertFormatAsync(woffPath, restoredPath);
         Assert.True(toTtf.IsSuccess);
         Assert.Equal(FontFileStatus.Valid, OpenTypeParser.ParseFile(restoredPath).Status);
+    }
+
+    [Fact]
+    public void SecurityFixes_SanitizeFileName_AndParseUntrustedFontBlockingFlag()
+    {
+        // P0-1: Broker 目标文件名净化，防路径遍历并保留真实扩展名
+        Assert.Equal("SimHei.ttf", WindowsFontRegistry.SanitizeFileName(@"..\..\evil\SimHei.ttf"));
+        Assert.Equal("MyFont.otf", WindowsFontRegistry.SanitizeFileName("MyFont.otf"));
+
+        // P0-5: 支持 REG_BINARY (8-byte little-endian) 与 QWORD 位 48 检测
+        ulong bit48 = 1UL << 48;
+        byte[] binaryEnabled = BitConverter.GetBytes(bit48);
+        byte[] binaryDisabled = BitConverter.GetBytes(0UL);
+        Assert.True(RegistryPolicyProvider.ParseUntrustedFontBlockingFlag(binaryEnabled));
+        Assert.False(RegistryPolicyProvider.ParseUntrustedFontBlockingFlag(binaryDisabled));
+        Assert.True(RegistryPolicyProvider.ParseUntrustedFontBlockingFlag(unchecked((long)bit48)));
+        Assert.False(RegistryPolicyProvider.ParseUntrustedFontBlockingFlag(0L));
+        Assert.False(RegistryPolicyProvider.ParseUntrustedFontBlockingFlag(null));
+    }
+
+    [Fact]
+    public async Task ResetSessionActivations_AndAuditHashChainIntegrity_DetectTampering()
+    {
+        // P0-2: 启动时重置会话临时激活状态，保留已安装状态
+        long sid = await _repo.UpsertSourceAsync(new FontSource(0, "SessSrc", _tempDir, "Folder", true, true));
+        string p = Path.Combine(_tempDir, "sess.ttf");
+        await File.WriteAllBytesAsync(p, CreateSampleTtf("SessSans", "GOOG", "SIL OFL", "会话测试体", 0));
+        var parsed = OpenTypeParser.ParseFile(p);
+        var ids = await _repo.UpsertFileWithFacesAsync(
+            new FontFileRecord(0, sid, parsed.FilePath, parsed.Sha256, parsed.FileSize, parsed.LastWriteTimeUtc, parsed.Format, 1, parsed.Status),
+            parsed.Faces.Select(f => f.Record).ToList());
+        Assert.Single(ids);
+
+        await _repo.UpdateActivationStateAsync(ids[0], ActivationState.SessionActivated, InstallScope.None, null);
+        Assert.Equal(ActivationState.SessionActivated, (await _repo.GetFaceByIdAsync(ids[0]))!.ActivationState);
+
+        await _repo.ResetSessionActivationsAsync();
+        Assert.Equal(ActivationState.Inactive, (await _repo.GetFaceByIdAsync(ids[0]))!.ActivationState);
+
+        // P0-7: 审计日志 SHA-256 哈希链正常校验与篡改检出
+        await _audit.WriteAsync(AuditAction.Scan, ids[0], "Scan1", new { count = 1 });
+        await _audit.WriteAsync(AuditAction.Activate, ids[0], "SessSans", new { path = p });
+        var intact = await _repo.VerifyAuditChainAsync();
+        Assert.True(intact.IsValid);
+        Assert.Equal(2, intact.VerifiedEntries);
+
+        // 模拟外部恶意修改 SQLite audit_logs 表的 target_name 字段
+        await using (var conn = new SqliteConnection($"Data Source={Path.Combine(_tempDir, "test.db")}"))
+        {
+            await conn.OpenAsync();
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = "UPDATE audit_logs SET target_name = 'TamperedName' WHERE id = 1;";
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        var tampered = await _repo.VerifyAuditChainAsync();
+        Assert.False(tampered.IsValid);
+        Assert.Equal(1, tampered.FirstBrokenId);
+    }
+
+    [Fact]
+    public async Task DocumentFontAnalyzer_DecompressesPdfFlateObjStmStreams()
+    {
+        // P1-5: 构造包含 FlateDecode (ZLib) 压缩 /BaseFont 流对象的 PDF 1.5+ 文件
+        long sid = await _repo.UpsertSourceAsync(new FontSource(0, "PdfSrc", _tempDir, "Folder", true, true));
+        string fPath = Path.Combine(_tempDir, "flate.ttf");
+        await File.WriteAllBytesAsync(fPath, CreateSampleTtf("CompressedPro", "GOOG", "SIL OFL", "压缩流字体", 0));
+        var parsed = OpenTypeParser.ParseFile(fPath);
+        await _repo.UpsertFileWithFacesAsync(
+            new FontFileRecord(0, sid, parsed.FilePath, parsed.Sha256, parsed.FileSize, parsed.LastWriteTimeUtc, parsed.Format, 1, parsed.Status),
+            parsed.Faces.Select(f => f.Record).ToList());
+
+        byte[] innerPayload = Encoding.Latin1.GetBytes("<< /Type /Font /BaseFont /XYZABC+CompressedPro-Regular >> << /Type /Font /BaseFont /MissingCompressedFont >>");
+        byte[] compressed;
+        using (var ms = new MemoryStream())
+        {
+            using (var zlib = new ZLibStream(ms, CompressionLevel.Optimal, leaveOpen: true))
+            {
+                zlib.Write(innerPayload, 0, innerPayload.Length);
+            }
+            compressed = ms.ToArray();
+        }
+
+        string pdfPath = Path.Combine(_tempDir, "compressed.pdf");
+        using (var fs = File.Create(pdfPath))
+        {
+            fs.Write(Encoding.Latin1.GetBytes("%PDF-1.7\n1 0 obj << /Type /ObjStm /Filter /FlateDecode >>\nstream\n"));
+            fs.Write(compressed);
+            fs.Write(Encoding.Latin1.GetBytes("\nendstream\nendobj\n%%EOF\n"));
+        }
+
+        var analyzer = new DocumentFontAnalyzer(_repo);
+        var res = await analyzer.AnalyzeDocumentAsync(pdfPath);
+        Assert.Contains(res.Usages, u => u.ReferencedName == "CompressedPro-Regular" && u.Status == DocumentFontStatus.ActivatableFromLibrary);
+        Assert.Contains(res.Usages, u => u.ReferencedName == "MissingCompressedFont" && u.Status == DocumentFontStatus.Missing);
     }
 
     public void Dispose()

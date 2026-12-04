@@ -10,43 +10,76 @@
             </ResourceDictionary.MergedDictionaries>
 
             <ResourceDictionary.ThemeDictionaries>
+                <!-- 浅色模式：高对比度深炭墨文字 + 纯白卡片 + 淡冷灰底层工作区 -->
                 <ResourceDictionary x:Key="Light">
-                    <!-- Layered Fluent 2 Light surfaces: cool soft backdrop + crisp white elevated cards -->
-                    <SolidColorBrush x:Key="AppWorkspaceBgBrush" Color="#F3F5F9" />
+                    <SolidColorBrush x:Key="AppShellBgBrush" Color="#F4F6FA" />
+                    <SolidColorBrush x:Key="AppWorkspaceBgBrush" Color="#ECEFF5" />
                     <SolidColorBrush x:Key="AppCardBgBrush" Color="#FFFFFF" />
                     <SolidColorBrush x:Key="AppCardSubtleBgBrush" Color="#F7F9FC" />
-                    <SolidColorBrush x:Key="AppCardBorderBrush" Color="#E1E5EE" />
-                    <SolidColorBrush x:Key="AppDividerBrush" Color="#E8ECF2" />
-                    <SolidColorBrush x:Key="AppStatusBarBgBrush" Color="#EDF1F7" />
+                    <SolidColorBrush x:Key="AppCardBorderBrush" Color="#D6DCE8" />
+                    <SolidColorBrush x:Key="AppDividerBrush" Color="#DFE4EE" />
+                    <SolidColorBrush x:Key="AppStatusBarBgBrush" Color="#E7ECF4" />
                     <SolidColorBrush x:Key="AppPillBgBrush" Color="#FFFFFF" />
-                    <SolidColorBrush x:Key="AppPillBorderBrush" Color="#D8DEE9" />
-                    <SolidColorBrush x:Key="AppTabStripBgBrush" Color="#EEF1F6" />
-                    <SolidColorBrush x:Key="AppAccentTintBrush" Color="#EBF3FC" />
-                    <SolidColorBrush x:Key="AppAccentTintTextBrush" Color="#005FB8" />
-                    <SolidColorBrush x:Key="AppDangerTintBrush" Color="#FDECEC" />
-                    <SolidColorBrush x:Key="AppDangerTextBrush" Color="#C42B1C" />
-                    <SolidColorBrush x:Key="AppSuccessTintBrush" Color="#EAF6EC" />
-                    <SolidColorBrush x:Key="AppSuccessTextBrush" Color="#107C10" />
-                    <SolidColorBrush x:Key="AppPreviewCanvasBorderBrush" Color="#D7DCE6" />
+                    <SolidColorBrush x:Key="AppPillBorderBrush" Color="#C9D2E1" />
+                    <SolidColorBrush x:Key="AppTabStripBgBrush" Color="#E6ECF4" />
+                    <SolidColorBrush x:Key="AppTextPrimaryBrush" Color="#111318" />
+                    <SolidColorBrush x:Key="AppTextSecondaryBrush" Color="#475569" />
+                    <SolidColorBrush x:Key="AppTextTertiaryBrush" Color="#64748B" />
+                    <SolidColorBrush x:Key="AppAccentTintBrush" Color="#E5F1FC" />
+                    <SolidColorBrush x:Key="AppAccentTintTextBrush" Color="#0055A4" />
+                    <SolidColorBrush x:Key="AppDangerTintBrush" Color="#FDE8E8" />
+                    <SolidColorBrush x:Key="AppDangerTextBrush" Color="#B91C1C" />
+                    <SolidColorBrush x:Key="AppSuccessTintBrush" Color="#E3F5E8" />
+                    <SolidColorBrush x:Key="AppSuccessTextBrush" Color="#116329" />
+                    <SolidColorBrush x:Key="AppPreviewCanvasBorderBrush" Color="#CED5E2" />
                 </ResourceDictionary>
 
+                <!-- 深色模式（与 Default 保持一致）：柔和深灰分层 + 高对比度柔白文字 -->
                 <ResourceDictionary x:Key="Dark">
-                    <SolidColorBrush x:Key="AppWorkspaceBgBrush" Color="#181A1F" />
-                    <SolidColorBrush x:Key="AppCardBgBrush" Color="#23262D" />
-                    <SolidColorBrush x:Key="AppCardSubtleBgBrush" Color="#2B2F38" />
-                    <SolidColorBrush x:Key="AppCardBorderBrush" Color="#343843" />
-                    <SolidColorBrush x:Key="AppDividerBrush" Color="#30343E" />
-                    <SolidColorBrush x:Key="AppStatusBarBgBrush" Color="#1E2026" />
-                    <SolidColorBrush x:Key="AppPillBgBrush" Color="#2A2D36" />
-                    <SolidColorBrush x:Key="AppPillBorderBrush" Color="#3B404D" />
-                    <SolidColorBrush x:Key="AppTabStripBgBrush" Color="#1B1D23" />
-                    <SolidColorBrush x:Key="AppAccentTintBrush" Color="#1C3149" />
-                    <SolidColorBrush x:Key="AppAccentTintTextBrush" Color="#75B8FF" />
-                    <SolidColorBrush x:Key="AppDangerTintBrush" Color="#3F2124" />
-                    <SolidColorBrush x:Key="AppDangerTextBrush" Color="#FF99A4" />
-                    <SolidColorBrush x:Key="AppSuccessTintBrush" Color="#1D3624" />
-                    <SolidColorBrush x:Key="AppSuccessTextBrush" Color="#6CCB5F" />
-                    <SolidColorBrush x:Key="AppPreviewCanvasBorderBrush" Color="#3A3F4B" />
+                    <SolidColorBrush x:Key="AppShellBgBrush" Color="#191B21" />
+                    <SolidColorBrush x:Key="AppWorkspaceBgBrush" Color="#13151A" />
+                    <SolidColorBrush x:Key="AppCardBgBrush" Color="#22252C" />
+                    <SolidColorBrush x:Key="AppCardSubtleBgBrush" Color="#2A2E37" />
+                    <SolidColorBrush x:Key="AppCardBorderBrush" Color="#363B47" />
+                    <SolidColorBrush x:Key="AppDividerBrush" Color="#303540" />
+                    <SolidColorBrush x:Key="AppStatusBarBgBrush" Color="#1C1F25" />
+                    <SolidColorBrush x:Key="AppPillBgBrush" Color="#282C35" />
+                    <SolidColorBrush x:Key="AppPillBorderBrush" Color="#3D4352" />
+                    <SolidColorBrush x:Key="AppTabStripBgBrush" Color="#191B21" />
+                    <SolidColorBrush x:Key="AppTextPrimaryBrush" Color="#F3F5F8" />
+                    <SolidColorBrush x:Key="AppTextSecondaryBrush" Color="#B0B7C5" />
+                    <SolidColorBrush x:Key="AppTextTertiaryBrush" Color="#8891A3" />
+                    <SolidColorBrush x:Key="AppAccentTintBrush" Color="#1B3452" />
+                    <SolidColorBrush x:Key="AppAccentTintTextBrush" Color="#7CC0FF" />
+                    <SolidColorBrush x:Key="AppDangerTintBrush" Color="#421E22" />
+                    <SolidColorBrush x:Key="AppDangerTextBrush" Color="#FF9EA8" />
+                    <SolidColorBrush x:Key="AppSuccessTintBrush" Color="#193823" />
+                    <SolidColorBrush x:Key="AppSuccessTextBrush" Color="#7AE072" />
+                    <SolidColorBrush x:Key="AppPreviewCanvasBorderBrush" Color="#3C4250" />
+                </ResourceDictionary>
+
+                <!-- WinUI 3 ThemeDictionaries 必须包含 Default 键作为兜底 -->
+                <ResourceDictionary x:Key="Default">
+                    <SolidColorBrush x:Key="AppShellBgBrush" Color="#191B21" />
+                    <SolidColorBrush x:Key="AppWorkspaceBgBrush" Color="#13151A" />
+                    <SolidColorBrush x:Key="AppCardBgBrush" Color="#22252C" />
+                    <SolidColorBrush x:Key="AppCardSubtleBgBrush" Color="#2A2E37" />
+                    <SolidColorBrush x:Key="AppCardBorderBrush" Color="#363B47" />
+                    <SolidColorBrush x:Key="AppDividerBrush" Color="#303540" />
+                    <SolidColorBrush x:Key="AppStatusBarBgBrush" Color="#1C1F25" />
+                    <SolidColorBrush x:Key="AppPillBgBrush" Color="#282C35" />
+                    <SolidColorBrush x:Key="AppPillBorderBrush" Color="#3D4352" />
+                    <SolidColorBrush x:Key="AppTabStripBgBrush" Color="#191B21" />
+                    <SolidColorBrush x:Key="AppTextPrimaryBrush" Color="#F3F5F8" />
+                    <SolidColorBrush x:Key="AppTextSecondaryBrush" Color="#B0B7C5" />
+                    <SolidColorBrush x:Key="AppTextTertiaryBrush" Color="#8891A3" />
+                    <SolidColorBrush x:Key="AppAccentTintBrush" Color="#1B3452" />
+                    <SolidColorBrush x:Key="AppAccentTintTextBrush" Color="#7CC0FF" />
+                    <SolidColorBrush x:Key="AppDangerTintBrush" Color="#421E22" />
+                    <SolidColorBrush x:Key="AppDangerTextBrush" Color="#FF9EA8" />
+                    <SolidColorBrush x:Key="AppSuccessTintBrush" Color="#193823" />
+                    <SolidColorBrush x:Key="AppSuccessTextBrush" Color="#7AE072" />
+                    <SolidColorBrush x:Key="AppPreviewCanvasBorderBrush" Color="#3C4250" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
 
@@ -54,9 +87,10 @@
             <conv:NullToVisibilityConverter x:Key="NullToVis" />
             <conv:DoubleToIntStringConverter x:Key="IntStr" />
 
-            <!-- Sleek Pill Chip Button Style -->
+            <!-- 胶囊筛选按钮样式 -->
             <Style x:Key="PillChipButtonStyle" TargetType="Button">
                 <Setter Property="Background" Value="{ThemeResource AppPillBgBrush}" />
+                <Setter Property="Foreground" Value="{ThemeResource AppTextPrimaryBrush}" />
                 <Setter Property="BorderBrush" Value="{ThemeResource AppPillBorderBrush}" />
                 <Setter Property="BorderThickness" Value="1" />
                 <Setter Property="CornerRadius" Value="14" />
@@ -65,9 +99,10 @@
                 <Setter Property="MinHeight" Value="28" />
             </Style>
 
-            <!-- Compact Inspector Segmented Tab Button -->
+            <!-- 检查器紧凑分段式标签按钮样式 -->
             <Style x:Key="InspectorTabButtonStyle" TargetType="RadioButton">
                 <Setter Property="Background" Value="Transparent" />
+                <Setter Property="Foreground" Value="{ThemeResource AppTextSecondaryBrush}" />
                 <Setter Property="BorderThickness" Value="0" />
                 <Setter Property="CornerRadius" Value="6" />
                 <Setter Property="Padding" Value="9,5" />
@@ -107,12 +142,12 @@
                                                 <Setter Target="RootBorder.Background" Value="{ThemeResource AppCardBgBrush}" />
                                                 <Setter Target="RootBorder.BorderBrush" Value="{ThemeResource AppCardBorderBrush}" />
                                                 <Setter Target="RootBorder.BorderThickness" Value="1" />
-                                                <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                                <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource AppAccentTintTextBrush}" />
                                             </VisualState.Setters>
                                         </VisualState>
                                         <VisualState x:Name="Unchecked">
                                             <VisualState.Setters>
-                                                <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource AppTextSecondaryBrush}" />
                                             </VisualState.Setters>
                                         </VisualState>
                                     </VisualStateGroup>

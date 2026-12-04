@@ -14,31 +14,31 @@
 
 | 维度 | 经典工具借鉴 | Xiaoru Comprehensive Font Manager 实现 |
 |---|---|---|
-| **浏览与预览** | Printer's Apprentice | 双引擎预览（Win2D 硬件加速 + 未安装字体 DirectWrite 私有直览）、段落/瀑布图、竖排 CJK、基线/上下行标尺、行距调节、OpenType 特性（`liga`/`smcp`/`onum`/`ss01`）、192 DPI 高清 PNG 快照 |
+| **浏览与预览** | Printer's Apprentice | 双引擎预览（Win2D 硬件加速 + 未安装字体英文名精确匹配 DirectWrite 直览）、高对比度浅/深双主题、段落/瀑布图、竖排 CJK、基线/上下行标尺、行距与字重滑块（100–900）、OpenType 特性（`liga`/`smcp`/`onum`/`ss01`）、192 DPI 高清 PNG 快照 |
 | **键盘与字形** | Printer's Apprentice | 可视化 QWERTY 键盘布局（Normal/Shift 两层，点击即追加样例）、18 个 Unicode 区块字形映射表（含 U+XXXX / UTF-8 编码与一键复制） |
 | **托管库与激活** | Extensis Suitcase Fusion 3 | SHA-256 去重托管字体库（Vault）、不污染系统目录的**会话级临时激活**与**启动自动恢复的持久激活**、静态集合/智能集合/彩色 `#标签`/星级评分、实时目录变更监听（`FileSystemWatcher`） |
 | **相似字体与平替** | Extensis Suitcase Fusion 3 | **离线 QuickMatch 相似字体引擎**（PANOSE 10 维加权 + 分类/字重/脚本/垂直比例），支持勾选 **“仅推荐免费/已授权商用替代字体”** 一键寻找高风险商用字体的安全平替 |
 | **自动分类与批量** | Summitsoft 2000 Fonts Multi 2 | 自动识别中文黑体、宋体/明体、楷体、仿宋、手写/书法，以及西文 Sans/Serif/Mono/Script/Display/Symbol；支持按分类或集合**批量激活 / 批量停用 / 批量用户级安装** |
-| **文档缺字检测** | 排版工作流增强 | 纯本地解析 `.docx` / `.pptx` / `.xlsx` / `.pdf` / `.svg` / `.html` / `.css` 引用的全部字体（支持直接拖放文件进窗口），一键会话激活库中缺失字体 |
+| **文档缺字检测** | 排版工作流增强 | 纯本地解析 `.docx` / `.pptx` / `.xlsx` / `.pdf`（支持 PDF 1.5+ Flate `/ObjStm` 压缩对象流）/ `.svg` / `.html` / `.css` 引用的全部字体（支持直接拖放文件进窗口），一键会话激活库中缺失字体 |
 | **字体编辑与转换** | 专业字体工程工具 | 修改 `name` 表（含中英文多语言名称）与受策略保护的 `OS/2 fsType` 嵌入权限位（自动重算全部表校验和与 `head.checkSumAdjustment` 并自校验）、**TTF/OTF ⇄ WOFF 1.0 无损转换**、**TTC/OTC 集合拆包** |
-| **样张与企业合规** | 企业 IT 与法务治理 | 商业厂商识别（方正、汉仪、华康、造字工房、Monotype 等）与开源协议识别（SIL OFL/Apache）、企业授权登记与全库风险重算、可打印 HTML/PDF 样张与 Excel CSV 报表、ADMX/ADML 组策略模板、UAC 独立提权进程、安全审计日志、企业 CLI |
+| **样张与企业合规** | 企业 IT 与法务治理 | 商业厂商识别（方正、汉仪、华康、造字工房、Monotype 等）与开源协议识别（SIL OFL/Apache）、企业授权登记与全库风险重算、可打印 HTML/PDF 样张与全量分页 CSV 报表、仅限 HKLM 的 ADMX/ADML 组策略、隔离解析子进程、UAC 独立提权进程、SHA-256 防篡改审计哈希链、企业 CLI |
 
 ---
 
 ## 安装与启动
 
 ### 方式一：使用 Windows 安装程序（推荐）
-下载或编译生成 `dist\Xiaoru-Comprehensive-Font-Manager-Setup-1.0.0-x64.exe` 后直接双击安装：
+下载或编译生成 `dist\Xiaoru-Comprehensive-Font-Manager-Setup-1.1.0-x64.exe` 后直接双击安装：
 - **免管理员默认安装**：默认安装到当前用户目录（`%LOCALAPPDATA%\Programs\XiaoruComprehensiveFontManager`），也可按需选择为所有用户安装。
 - **可选内置 .NET 10 独立运行时**：
   - 安装向导会自动检测本机是否已安装 `.NET 10` 桌面运行时。
   - **完整安装（默认）**：勾选 **“内置 .NET 10 独立运行时”**（`SelfContained=true`），无需预先安装任何 .NET 环境，开箱即用。
   - **精简安装**：若目标电脑已安装 `.NET 10 Desktop Runtime (x64)`，取消勾选内置运行时可显著减小磁盘占用。
 - **可选集成项**：创建桌面快捷方式、将命令行工具 `zhiti.exe` 自动加入当前用户 `PATH` 环境变量。
-- **干净卸载**：可通过 Windows “设置 → 应用 → 已安装的应用” 完整卸载。
+- **干净卸载**：可通过 Windows “设置 → 应用 → 已安装的应用” 完整卸载，并自动清理安装时写入的用户 `PATH` 条目。
 
 ### 方式二：绿色便携版（免安装）
-解压 `dist\Xiaoru-Comprehensive-Font-Manager-1.0.0-win-x64-Portable.zip`（内置 .NET 10 + Windows App SDK 1.8 全自包含运行时），直接双击 `ZhiTi.App.exe` 即可在任意 Windows 10 1809+ / Windows 11 (x64) 电脑上运行。
+解压 `dist\Xiaoru-Comprehensive-Font-Manager-1.1.0-win-x64-Portable.zip`（内置 .NET 10 + Windows App SDK 1.8 全自包含运行时），直接双击 `ZhiTi.App.exe` 即可在任意 Windows 10 1809+ / Windows 11 (x64) 电脑上运行。
 
 ### 方式三：从源码构建与运行
 **环境要求**：Windows 10 (1809 / 17763) 及以上或 Windows 11、[.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)（10.0.100+）、Windows 10/11 SDK (`10.0.26100.0`)。
@@ -51,7 +51,7 @@ cd xiaoru-Comprehensive-Font-Manager
 # 2. 构建整个解决方案（12 个项目）
 dotnet build ZhiTi.slnx
 
-# 3. 运行全部自动化测试（14 项单元与集成测试）
+# 3. 运行全部自动化测试（19 项单元与安全集成测试）
 dotnet test ZhiTi.slnx
 
 # 4. 启动 WinUI 3 桌面应用

@@ -61,12 +61,13 @@ public static class WindowsFontRegistry
         string registryValueName,
         InstallScope scope,
         bool overwrite,
+        string? targetFileName = null,
         CancellationToken ct = default)
     {
         if (!File.Exists(sourcePath))
             return InstallResult.Failed($"源字体文件不存在: {sourcePath}");
 
-        // Prevent symlink / reparse point attacks
+        // 禁止安装符号链接或重解析点，防范路径劫持
         var attrs = File.GetAttributes(sourcePath);
         if ((attrs & FileAttributes.ReparsePoint) != 0)
             return InstallResult.Failed("安全策略禁止安装符号链接或重解析点指向的字体文件。");
@@ -74,7 +75,9 @@ public static class WindowsFontRegistry
         string targetDir = scope == InstallScope.AllUsers ? SystemFontsDirectory : UserFontsDirectory;
         Directory.CreateDirectory(targetDir);
 
-        string safeFileName = Path.GetFileName(sourcePath);
+        string safeFileName = SanitizeFileName(string.IsNullOrWhiteSpace(targetFileName) ? Path.GetFileName(sourcePath) : targetFileName);
+        if (string.IsNullOrWhiteSpace(safeFileName))
+            return InstallResult.Failed("目标字体文件名无效。");
         string targetPath = Path.Combine(targetDir, safeFileName);
 
         if (File.Exists(targetPath) && !overwrite)
@@ -146,5 +149,12 @@ public static class WindowsFontRegistry
         {
             return InstallResult.Failed($"卸载字体失败: {ex.Message}");
         }
+    }
+
+    public static string SanitizeFileName(string rawName)
+    {
+        string nameOnly = Path.GetFileName(rawName.Trim());
+        var invalid = Path.GetInvalidFileNameChars();
+        return new string(nameOnly.Where(c => !invalid.Contains(c) && c != '\\' && c != '/').ToArray()).Trim();
     }
 }

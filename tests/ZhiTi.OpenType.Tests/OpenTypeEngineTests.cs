@@ -254,4 +254,31 @@ public sealed class OpenTypeEngineTests
         Assert.DoesNotContain(safeOnly, m => m.Face.ComplianceRisk == ComplianceRisk.High);
         Assert.Equal("思源黑体", safeOnly[0].Face.FamilyName);
     }
+
+    [Fact]
+    public void OpenTypeParser_ExtractsEnglishFamilyName_AlongsideLocalizedChineseName()
+    {
+        byte[] ttf = BuildSyntheticTtf(family: "ZhiTiTestSans");
+        var parsed = OpenTypeParser.ParseBytes(ttf, @"D:\Fonts\test.ttf");
+        var face = parsed.Faces[0].Record;
+        Assert.Equal("方正测试黑体", face.FamilyName);
+        Assert.Equal("ZhiTiTestSans", face.EnglishFamilyName);
+    }
+
+    [Fact]
+    public void FontClassifier_WordBoundaries_AvoidSubstringFalsePositives()
+    {
+        // "Monotype" 不应因包含 "mono" 被误分为等宽字体
+        Assert.NotEqual(FontCategory.Monospace, FontClassifier.Classify("Monotype Corsiva", "Monotype Corsiva Regular", null, isMonospace: false, cjkCoverage: 0));
+        // "Decoder" 不应因包含 "code" 被误分为等宽字体
+        Assert.NotEqual(FontCategory.Monospace, FontClassifier.Classify("Decoder Display", "Decoder Display", null, isMonospace: false, cjkCoverage: 0));
+        // "International" 不应因包含 "inter" 被误分为无衬线字体
+        Assert.NotEqual(FontCategory.SansSerif, FontClassifier.Classify("International Classic", "International Classic", null, isMonospace: false, cjkCoverage: 0));
+        // "Heidelberg"（即使含 CJK 覆盖度）不应因 "hei" 前缀误判为中文黑体
+        Assert.Equal(FontCategory.CjkSongTi, FontClassifier.Classify("Heidelberg Song", "Heidelberg Song", null, isMonospace: false, cjkCoverage: 50));
+        // 真正的编程等宽与 Inter 仍正确命中
+        Assert.Equal(FontCategory.Monospace, FontClassifier.Classify("JetBrains Mono", "JetBrains Mono Regular", null, isMonospace: false, cjkCoverage: 0));
+        Assert.Equal(FontCategory.Monospace, FontClassifier.Classify("Fira Code", "Fira Code Regular", null, isMonospace: false, cjkCoverage: 0));
+        Assert.Equal(FontCategory.SansSerif, FontClassifier.Classify("Inter", "Inter Regular", null, isMonospace: false, cjkCoverage: 0));
+    }
 }

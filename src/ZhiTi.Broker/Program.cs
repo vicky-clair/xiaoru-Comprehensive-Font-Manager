@@ -33,7 +33,8 @@ internal sealed class FontBrokerService : IFontBroker
                 ? (parsed.Faces.Count > 0 ? parsed.Faces[0].Record.RegistryValueName : null) ?? Path.GetFileNameWithoutExtension(sourcePath)
                 : registryValueName;
 
-            return await WindowsFontRegistry.InstallToHiveAsync(tempCopy, safeRegName, InstallScope.AllUsers, overwrite, ct);
+            string originalFileName = WindowsFontRegistry.SanitizeFileName(Path.GetFileName(sourcePath));
+            return await WindowsFontRegistry.InstallToHiveAsync(tempCopy, safeRegName, InstallScope.AllUsers, overwrite, targetFileName: originalFileName, ct: ct);
         }
         catch (Exception ex)
         {

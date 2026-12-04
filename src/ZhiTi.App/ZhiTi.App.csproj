@@ -16,6 +16,7 @@
     <WindowsPackageType Condition="'$(EnableMsixPackaging)' != 'true'">None</WindowsPackageType>
     <EnableMsixTooling Condition="'$(EnableMsixPackaging)' == 'true'">true</EnableMsixTooling>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SatelliteResourceLanguages>zh-Hans;zh-CN;en;en-US</SatelliteResourceLanguages>
   </PropertyGroup>
 
   <ItemGroup>

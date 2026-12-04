@@ -16,6 +16,7 @@ public sealed class FontScanService(
     IFontInstallService installService,
     IVaultService vaultService,
     IAuditLog auditLog,
+    IIsolatedScannerClient scannerClient,
     ILogger<FontScanService> logger) : IFontScanService
 {
     private static readonly HashSet<string> SupportedExtensions = new(StringComparer.OrdinalIgnoreCase)
@@ -140,16 +141,34 @@ public sealed class FontScanService(
                         return;
                     }
 
-                    var parsed = OpenTypeParser.ParseFile(path);
-                    if (parsed.Status == FontFileStatus.Corrupted)
+                    bool useSandbox = string.Equals(source.Kind, "Folder", StringComparison.OrdinalIgnoreCase) && scannerClient.IsAvailable;
+                    FontFileRecord fileRec;
+                    IReadOnlyList<FontFaceRecord> faces;
+                    FontFileStatus status;
+
+                    if (useSandbox && await scannerClient.TryParseInSandboxAsync(path, token) is { } dto)
+                    {
+                        status = dto.Status;
+                        fileRec = new FontFileRecord(
+                            0, source.Id, dto.FilePath, dto.Sha256, dto.FileSize,
+                            dto.LastWriteTimeUtc, dto.Format, dto.Faces.Count,
+                            dto.Status, dto.ValidationMessage);
+                        faces = dto.Faces;
+                    }
+                    else
+                    {
+                        var parsed = OpenTypeParser.ParseFile(path);
+                        status = parsed.Status;
+                        fileRec = new FontFileRecord(
+                            0, source.Id, parsed.FilePath, parsed.Sha256, parsed.FileSize,
+                            parsed.LastWriteTimeUtc, parsed.Format, parsed.Faces.Count,
+                            parsed.Status, parsed.ValidationMessage);
+                        faces = parsed.Faces.Select(f => f.Record).ToList();
+                    }
+
+                    if (status == FontFileStatus.Corrupted)
                         Interlocked.Increment(ref corrupted);
 
-                    var fileRec = new FontFileRecord(
-                        0, source.Id, parsed.FilePath, parsed.Sha256, parsed.FileSize,
-                        parsed.LastWriteTimeUtc, parsed.Format, parsed.Faces.Count,
-                        parsed.Status, parsed.ValidationMessage);
-
-                    var faces = parsed.Faces.Select(f => f.Record).ToList();
                     await channel.Writer.WriteAsync((fileRec, faces), token);
                     Interlocked.Increment(ref updated);
                 }
@@ -182,15 +201,29 @@ public sealed class FontScanService(
 
     public async Task<FontFaceRecord?> ScanSingleFileAsync(string path, long sourceId, CancellationToken ct = default)
     {
-        var parsed = OpenTypeParser.ParseFile(path);
-        var fileRec = new FontFileRecord(
-            0, sourceId, parsed.FilePath, parsed.Sha256, parsed.FileSize,
-            parsed.LastWriteTimeUtc, parsed.Format, parsed.Faces.Count,
-            parsed.Status, parsed.ValidationMessage);
-        var faces = parsed.Faces.Select(f => f.Record).ToList();
-        await repository.UpsertFileWithFacesAsync(fileRec, faces, ct);
+        FontFileRecord fileRec;
+        IReadOnlyList<FontFaceRecord> faces;
+
+        if (scannerClient.IsAvailable && await scannerClient.TryParseInSandboxAsync(path, ct) is { } dto)
+        {
+            fileRec = new FontFileRecord(
+                0, sourceId, dto.FilePath, dto.Sha256, dto.FileSize,
+                dto.LastWriteTimeUtc, dto.Format, dto.Faces.Count,
+                dto.Status, dto.ValidationMessage);
+            faces = dto.Faces;
+        }
+        else
+        {
+            var parsed = OpenTypeParser.ParseFile(path);
+            fileRec = new FontFileRecord(
+                0, sourceId, parsed.FilePath, parsed.Sha256, parsed.FileSize,
+                parsed.LastWriteTimeUtc, parsed.Format, parsed.Faces.Count,
+                parsed.Status, parsed.ValidationMessage);
+            faces = parsed.Faces.Select(f => f.Record).ToList();
+        }
+
+        var upsertedIds = await repository.UpsertFileWithFacesAsync(fileRec, faces, ct);
         await repository.RecomputeComplianceAsync(ct);
-        var res = await repository.QueryFacesAsync(new FontQueryFilter { SourceId = sourceId, SearchText = faces.FirstOrDefault()?.FamilyName, Take = 20 }, ct);
-        return res.Items.FirstOrDefault(f => string.Equals(f.FilePath, path, StringComparison.OrdinalIgnoreCase));
+        return upsertedIds.Count > 0 ? await repository.GetFaceByIdAsync(upsertedIds[0], ct) : null;
     }
 }

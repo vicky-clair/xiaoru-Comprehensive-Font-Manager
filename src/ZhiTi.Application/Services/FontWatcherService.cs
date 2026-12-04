@@ -19,6 +19,7 @@ public sealed class FontWatcherService(
 
     private readonly List<FileSystemWatcher> _watchers = [];
     private readonly ConcurrentDictionary<string, (long SourceId, DateTime DueUtc)> _pending = new(StringComparer.OrdinalIgnoreCase);
+    private readonly SemaphoreSlim _flushLock = new(1, 1);
     private Timer? _debounceTimer;
 
     public event Action<string>? FontIndexChanged;
@@ -76,23 +77,31 @@ public sealed class FontWatcherService(
 
     private async Task FlushPendingAsync()
     {
-        DateTime now = DateTime.UtcNow;
-        foreach (var kv in _pending.ToArray())
+        if (!await _flushLock.WaitAsync(0)) return;
+        try
         {
-            if (kv.Value.DueUtc > now) continue;
-            if (!_pending.TryRemove(kv.Key, out var item)) continue;
-            if (!File.Exists(kv.Key)) continue;
+            DateTime now = DateTime.UtcNow;
+            foreach (var kv in _pending.ToArray())
+            {
+                if (kv.Value.DueUtc > now) continue;
+                if (!_pending.TryRemove(kv.Key, out var item)) continue;
+                if (!File.Exists(kv.Key)) continue;
 
-            try
-            {
-                await scanService.ScanSingleFileAsync(kv.Key, item.SourceId);
-                FontIndexChanged?.Invoke(kv.Key);
+                try
+                {
+                    await scanService.ScanSingleFileAsync(kv.Key, item.SourceId);
+                    FontIndexChanged?.Invoke(kv.Key);
+                }
+                catch (Exception ex)
+                {
+                    if (logger.IsEnabled(LogLevel.Debug))
+                        logger.LogDebug(ex, "Deferred watch scan failed for {Path}", kv.Key);
+                }
             }
-            catch (Exception ex)
-            {
-                if (logger.IsEnabled(LogLevel.Debug))
-                    logger.LogDebug(ex, "Deferred watch scan failed for {Path}", kv.Key);
-            }
+        }
+        finally
+        {
+            _flushLock.Release();
         }
     }
 
@@ -111,5 +120,9 @@ public sealed class FontWatcherService(
         catch { }
     }
 
-    public void Dispose() => StopWatching();
+    public void Dispose()
+    {
+        StopWatching();
+        _flushLock.Dispose();
+    }
 }

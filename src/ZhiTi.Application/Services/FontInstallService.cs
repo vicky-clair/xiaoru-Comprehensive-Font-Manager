@@ -73,7 +73,7 @@ public sealed class FontInstallService(
 
         InstallResult result = scope == InstallScope.AllUsers
             ? await broker.InstallSystemFontAsync(filePath, effectiveRegName, overwrite, ct)
-            : await WindowsFontRegistry.InstallToHiveAsync(filePath, effectiveRegName, InstallScope.CurrentUser, overwrite, ct);
+            : await WindowsFontRegistry.InstallToHiveAsync(filePath, effectiveRegName, InstallScope.CurrentUser, overwrite, ct: ct);
 
         if (result.IsSuccess)
         {

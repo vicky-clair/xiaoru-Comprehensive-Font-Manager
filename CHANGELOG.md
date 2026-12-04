@@ -1,0 +1,33 @@
+# 更新日志 (Changelog)
+
+本文件遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 规范记录 **Xiaoru Comprehensive Font Manager** 的所有重要变更。
+
+## [1.1.0] - 2026-12-04
+
+### 安全与稳定性修复 (P0)
+- **修复系统级提权安装目标文件名缺陷**：`ZhiTi.Broker` 在执行 TOCTOU 临时副本拷贝后，现通过 `WindowsFontRegistry.SanitizeFileName` 显式保留净化后的原始字体文件名（不再写入 `zhiti_broker_<guid>.ttf`）。
+- **修复重启后会话激活状态漂移**：启动初始化时先调用 `ResetSessionActivationsAsync` 清理上次进程遗留的 `SessionActivated` 脏状态，再精确重放用户标记的持久激活列表。
+- **消除 HKCU 策略越权绕过**：`RegistryPolicyProvider` 严格限定仅从受管理员 ACL 保护的 `HKLM\SOFTWARE\Policies\ZhiTi\FontManager` 读取企业策略，普通用户无法通过 `HKCU` 覆盖；并在部署了企业策略但未显式指定 `DefaultRole` 时默认降级为 `Designer`（最小权限原则）。
+- **修复 Untrusted Font Blocking 注册表类型兼容**：支持解析 `REG_BINARY`（8 字节 `byte[]`）、`QWORD` 与 `DWORD` 位标志。
+- **接入隔离沙箱解析进程**：新增 `IsolatedScannerClient`，扫描外部不可信自定义目录时优先通过 `ZhiTi.Scanner.exe` stdio JSON-RPC 隔离解析，10 秒超时自动复位并平滑回退。
+- **审计日志防篡改哈希链**：`audit_logs` 新增 `prev_hash` / `entry_hash` SHA-256 哈希链，支持一键校验与在审计日志页顶部实时展示校验状态。
+
+### 界面体验与核心功能优化 (P1)
+- **彻底重构浅色 / 深色双主题对比度**：修复切换浅色模式时白底上文字不可见问题——将 `RequestedTheme` 作用于根 `ShellPage` 并监听 `ActualThemeChanged` 联动窗口标题栏与预览画布；为所有卡片、列表项、徽章与元数据行配置高对比度 `AppTextPrimaryBrush` / `AppTextSecondaryBrush` 与动态双色 WCAG 徽章画刷。
+- **中文字体未安装预览增强**：解析并持久化 `english_family`，未安装本地中文字体直接预览优先按英文家族名匹配 DirectWrite。
+- **万级字体库分页与全量导出**：字体列表支持 300/页增量「加载更多」，同时取消 CSV/合规报告导出和文档缺字检测的 5,000 条硬上限。
+- **可变字体预览字重调节**：预览栏新增 100–900 字重滑块，实时联动 Win2D / DirectWrite 渲染。
+- **PDF 1.5+ Flate 压缩对象流缺字扫描**：`DocumentFontAnalyzer` 支持对 PDF 内 `stream..endstream` 的 ZLib 压缩流（`/ObjStm`）进行安全限额解压并提取 `/BaseFont`。
+- **分类器词边界与 TTC 注册表名优化**：避免 `Heidelberg` / `International` / `Monotype` / `Decoder` 等名称被子串误分类；TTC/OTC 集合自动生成标准 `Face1 & Face2 (TrueType)` 联合注册名；Windows 预装商业字库区分标注为需确认商业出版授权。
+- **并发健壮性**：为 `QueryFontsAsync` 引入取消令牌防旧结果回写，为 `FontWatcherService.FlushPendingAsync` 增加非阻塞互斥锁防止重入，为 `ScanSingleFileAsync` 直接按返回的 `faceId` 精确回查。
+
+### 工程化与打包
+- 裁剪非中英 WinUI 3 卫星语言资源包（`SatelliteResourceLanguages`），显著减小安装包体积。
+- Inno Setup 卸载钩子 `CurUninstallStepChanged` 自动清理安装时写入的用户级 `PATH`。
+- 新增 MIT `LICENSE`、`CHANGELOG.md` 与 GitHub Actions Windows 自动构建测试流水线（`.github/workflows/ci.yml`）。
+
+## [1.0.0] - 2026-12-04
+
+### 初始发布
+- 完整的纯本地离线企业级综合字体管理与合规平台（WinUI 3 + Win2D + .NET 10 + SQLite FTS5）。
+- 支持多格式 OpenType/TrueType/TTC/OTC/WOFF/WOFF2 解析、实时预览、可视化键盘、字形表、QuickMatch 相似字体平替、本地文档缺字检测、会话/持久激活、元数据无损编辑与 WOFF 互转、企业合规中心与双模式（Self-Contained / Framework-Dependent）Windows 安装包。

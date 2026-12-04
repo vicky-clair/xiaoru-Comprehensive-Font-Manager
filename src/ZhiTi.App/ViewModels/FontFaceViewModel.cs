@@ -13,24 +13,52 @@ namespace ZhiTi.App.ViewModels;
 /// </summary>
 public sealed partial class FontFaceViewModel : ObservableObject
 {
-    // Soft Fluent 2 translucent tinted badge backgrounds & balanced semantic foregrounds (clean in both Light & Dark)
-    private static readonly SolidColorBrush BgInstalled = new(Color.FromArgb(30, 16, 124, 16));
-    private static readonly SolidColorBrush FgInstalled = new(Color.FromArgb(255, 15, 118, 15));
-    private static readonly SolidColorBrush BgActivated = new(Color.FromArgb(28, 0, 103, 192));
-    private static readonly SolidColorBrush FgActivated = new(Color.FromArgb(255, 0, 95, 184));
-    private static readonly SolidColorBrush BgInactive = new(Color.FromArgb(22, 120, 126, 138));
-    private static readonly SolidColorBrush FgInactive = new(Color.FromArgb(255, 100, 108, 120));
+    // 根据当前浅/深色主题动态切换的 WCAG 高对比度徽章画刷（浅色深墨、深色亮粉，确保双主题均清晰锐利）
+    private static bool _isDarkTheme;
+    private static readonly SolidColorBrush BgInstalledLight = new(Color.FromArgb(255, 224, 245, 230));
+    private static readonly SolidColorBrush FgInstalledLight = new(Color.FromArgb(255, 17, 99, 41));
+    private static readonly SolidColorBrush BgInstalledDark = new(Color.FromArgb(255, 24, 58, 35));
+    private static readonly SolidColorBrush FgInstalledDark = new(Color.FromArgb(255, 126, 231, 135));
 
-    private static readonly SolidColorBrush BgRiskHigh = new(Color.FromArgb(30, 196, 43, 28));
-    private static readonly SolidColorBrush FgRiskHigh = new(Color.FromArgb(255, 196, 43, 28));
-    private static readonly SolidColorBrush BgRiskMedium = new(Color.FromArgb(34, 193, 156, 0));
-    private static readonly SolidColorBrush FgRiskMedium = new(Color.FromArgb(255, 157, 108, 0));
-    private static readonly SolidColorBrush BgRiskLicensed = new(Color.FromArgb(28, 0, 120, 212));
-    private static readonly SolidColorBrush FgRiskLicensed = new(Color.FromArgb(255, 0, 95, 184));
-    private static readonly SolidColorBrush BgRiskLow = new(Color.FromArgb(24, 16, 124, 16));
-    private static readonly SolidColorBrush FgRiskLow = new(Color.FromArgb(255, 22, 114, 42));
-    private static readonly SolidColorBrush BgRiskUnknown = new(Color.FromArgb(20, 120, 126, 138));
-    private static readonly SolidColorBrush FgRiskUnknown = new(Color.FromArgb(255, 106, 114, 126));
+    private static readonly SolidColorBrush BgActivatedLight = new(Color.FromArgb(255, 224, 239, 254));
+    private static readonly SolidColorBrush FgActivatedLight = new(Color.FromArgb(255, 5, 80, 174));
+    private static readonly SolidColorBrush BgActivatedDark = new(Color.FromArgb(255, 25, 52, 82));
+    private static readonly SolidColorBrush FgActivatedDark = new(Color.FromArgb(255, 121, 192, 255));
+
+    private static readonly SolidColorBrush BgInactiveLight = new(Color.FromArgb(255, 238, 241, 246));
+    private static readonly SolidColorBrush FgInactiveLight = new(Color.FromArgb(255, 71, 85, 105));
+    private static readonly SolidColorBrush BgInactiveDark = new(Color.FromArgb(255, 46, 51, 61));
+    private static readonly SolidColorBrush FgInactiveDark = new(Color.FromArgb(255, 176, 185, 199));
+
+    private static readonly SolidColorBrush BgRiskHighLight = new(Color.FromArgb(255, 254, 226, 226));
+    private static readonly SolidColorBrush FgRiskHighLight = new(Color.FromArgb(255, 185, 28, 28));
+    private static readonly SolidColorBrush BgRiskHighDark = new(Color.FromArgb(255, 68, 28, 32));
+    private static readonly SolidColorBrush FgRiskHighDark = new(Color.FromArgb(255, 255, 161, 152));
+
+    private static readonly SolidColorBrush BgRiskMediumLight = new(Color.FromArgb(255, 254, 243, 199));
+    private static readonly SolidColorBrush FgRiskMediumLight = new(Color.FromArgb(255, 146, 64, 14));
+    private static readonly SolidColorBrush BgRiskMediumDark = new(Color.FromArgb(255, 64, 48, 18));
+    private static readonly SolidColorBrush FgRiskMediumDark = new(Color.FromArgb(255, 242, 204, 96));
+
+    private static readonly SolidColorBrush BgRiskLicensedLight = new(Color.FromArgb(255, 224, 242, 254));
+    private static readonly SolidColorBrush FgRiskLicensedLight = new(Color.FromArgb(255, 3, 105, 161));
+    private static readonly SolidColorBrush BgRiskLicensedDark = new(Color.FromArgb(255, 22, 54, 84));
+    private static readonly SolidColorBrush FgRiskLicensedDark = new(Color.FromArgb(255, 125, 211, 252));
+
+    private static readonly SolidColorBrush BgRiskLowLight = new(Color.FromArgb(255, 232, 246, 236));
+    private static readonly SolidColorBrush FgRiskLowLight = new(Color.FromArgb(255, 22, 101, 52));
+    private static readonly SolidColorBrush BgRiskLowDark = new(Color.FromArgb(255, 24, 54, 36));
+    private static readonly SolidColorBrush FgRiskLowDark = new(Color.FromArgb(255, 134, 239, 172));
+
+    public static void SetGlobalDarkMode(bool isDark) => _isDarkTheme = isDark;
+
+    public void RefreshThemeBindings()
+    {
+        OnPropertyChanged(nameof(StatusBadgeBrush));
+        OnPropertyChanged(nameof(StatusBadgeForeground));
+        OnPropertyChanged(nameof(RiskBadgeBrush));
+        OnPropertyChanged(nameof(RiskBadgeForeground));
+    }
 
     private FontFamily? _cachedFontFamily;
 
@@ -88,7 +116,10 @@ public sealed partial class FontFaceViewModel : ObservableObject
                 Model.Format is not FontFormat.Woff2 and not FontFormat.Woff)
             {
                 string uriPath = Model.FilePath.Replace('\\', '/');
-                return $"{uriPath}#{Model.FamilyName}";
+                string lookupFamily = !string.IsNullOrWhiteSpace(Model.EnglishFamilyName)
+                    ? Model.EnglishFamilyName
+                    : Model.FamilyName;
+                return $"{uriPath}#{lookupFamily}";
             }
 
             return Model.DisplayFamily;
@@ -107,16 +138,16 @@ public sealed partial class FontFaceViewModel : ObservableObject
 
     public SolidColorBrush StatusBadgeBrush => ActivationState switch
     {
-        ActivationState.InstalledMachine or ActivationState.InstalledUser => BgInstalled,
-        ActivationState.SessionActivated => BgActivated,
-        _ => BgInactive,
+        ActivationState.InstalledMachine or ActivationState.InstalledUser => _isDarkTheme ? BgInstalledDark : BgInstalledLight,
+        ActivationState.SessionActivated => _isDarkTheme ? BgActivatedDark : BgActivatedLight,
+        _ => _isDarkTheme ? BgInactiveDark : BgInactiveLight,
     };
 
     public SolidColorBrush StatusBadgeForeground => ActivationState switch
     {
-        ActivationState.InstalledMachine or ActivationState.InstalledUser => FgInstalled,
-        ActivationState.SessionActivated => FgActivated,
-        _ => FgInactive,
+        ActivationState.InstalledMachine or ActivationState.InstalledUser => _isDarkTheme ? FgInstalledDark : FgInstalledLight,
+        ActivationState.SessionActivated => _isDarkTheme ? FgActivatedDark : FgActivatedLight,
+        _ => _isDarkTheme ? FgInactiveDark : FgInactiveLight,
     };
 
     public string RiskBadgeText => Model.ComplianceRisk switch
@@ -130,20 +161,20 @@ public sealed partial class FontFaceViewModel : ObservableObject
 
     public SolidColorBrush RiskBadgeBrush => Model.ComplianceRisk switch
     {
-        ComplianceRisk.High => BgRiskHigh,
-        ComplianceRisk.Medium => BgRiskMedium,
-        ComplianceRisk.Licensed => BgRiskLicensed,
-        ComplianceRisk.Low => BgRiskLow,
-        _ => BgRiskUnknown,
+        ComplianceRisk.High => _isDarkTheme ? BgRiskHighDark : BgRiskHighLight,
+        ComplianceRisk.Medium => _isDarkTheme ? BgRiskMediumDark : BgRiskMediumLight,
+        ComplianceRisk.Licensed => _isDarkTheme ? BgRiskLicensedDark : BgRiskLicensedLight,
+        ComplianceRisk.Low => _isDarkTheme ? BgRiskLowDark : BgRiskLowLight,
+        _ => _isDarkTheme ? BgInactiveDark : BgInactiveLight,
     };
 
     public SolidColorBrush RiskBadgeForeground => Model.ComplianceRisk switch
     {
-        ComplianceRisk.High => FgRiskHigh,
-        ComplianceRisk.Medium => FgRiskMedium,
-        ComplianceRisk.Licensed => FgRiskLicensed,
-        ComplianceRisk.Low => FgRiskLow,
-        _ => FgRiskUnknown,
+        ComplianceRisk.High => _isDarkTheme ? FgRiskHighDark : FgRiskHighLight,
+        ComplianceRisk.Medium => _isDarkTheme ? FgRiskMediumDark : FgRiskMediumLight,
+        ComplianceRisk.Licensed => _isDarkTheme ? FgRiskLicensedDark : FgRiskLicensedLight,
+        ComplianceRisk.Low => _isDarkTheme ? FgRiskLowDark : FgRiskLowLight,
+        _ => _isDarkTheme ? FgInactiveDark : FgInactiveLight,
     };
 
     public string MetaLineSummary => $"{CategoryLabel} · {FormatLabel} · {GlyphCount:N0} 字形 · {Gb2312Label}";

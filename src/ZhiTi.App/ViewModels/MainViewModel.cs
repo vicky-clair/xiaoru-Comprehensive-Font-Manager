@@ -32,8 +32,11 @@ public sealed partial class MainViewModel(
     IAuditLog auditLog) : ObservableObject, IDisposable
 {
     private CancellationTokenSource? _searchCts;
+    private CancellationTokenSource? _queryCts;
     private CancellationTokenSource? _detailCts;
     private IReadOnlyList<UnicodeRangeInfo> _selectedRanges = [];
+    private FontQueryFilter? _lastActiveFilter;
+    private const int PageSize = 300;
 
     private static readonly string[] KeyboardRowsNormal =
     [
@@ -79,6 +82,8 @@ public sealed partial class MainViewModel(
     [ObservableProperty] public partial string SampleText { get; set; } = "永和九年，岁在癸丑，暮春之初。The quick brown fox jumps over the lazy dog. 0123456789";
     [ObservableProperty] public partial double PreviewFontSize { get; set; } = 32;
     [ObservableProperty] public partial double LineHeightFactor { get; set; } = 1.35;
+    [ObservableProperty] public partial double PreviewWeightOverride { get; set; } = 400;
+    [ObservableProperty] public partial int EffectivePreviewWeight { get; set; } = 400;
     [ObservableProperty] public partial bool IsWaterfallMode { get; set; }
     [ObservableProperty] public partial bool IsVerticalCjk { get; set; }
     [ObservableProperty] public partial bool ShowMetricGuides { get; set; }
@@ -86,7 +91,7 @@ public sealed partial class MainViewModel(
     [ObservableProperty] public partial bool EnableSmallCaps { get; set; }
     [ObservableProperty] public partial bool EnableOldstyleFigures { get; set; }
     [ObservableProperty] public partial bool EnableStylisticSet01 { get; set; }
-    [ObservableProperty] public partial Color PreviewTextColor { get; set; } = Colors.Black;
+    [ObservableProperty] public partial Color PreviewTextColor { get; set; } = Color.FromArgb(255, 17, 19, 24);
     [ObservableProperty] public partial Color PreviewSurfaceColor { get; set; } = Colors.White;
 
     // Selection & Inspector
@@ -139,6 +144,10 @@ public sealed partial class MainViewModel(
     [ObservableProperty] public partial bool IsInfoBannerOpen { get; set; }
     [ObservableProperty] public partial LibrarySummary Summary { get; set; } = new(0, 0, 0, 0, 0, 0, 0);
     [ObservableProperty] public partial int MatchedCount { get; set; }
+    [ObservableProperty] public partial bool HasMoreFonts { get; set; }
+    [ObservableProperty] public partial string LoadMoreButtonLabel { get; set; } = "加载更多字体";
+    [ObservableProperty] public partial string AuditChainStatusText { get; set; } = "尚未校验审计日志哈希链";
+    [ObservableProperty] public partial bool AuditChainIsIntact { get; set; } = true;
     [ObservableProperty] public partial EnterprisePolicy ActivePolicy { get; set; } = EnterprisePolicy.Default;
     [ObservableProperty] public partial bool UntrustedFontBlockingDetected { get; set; }
 
@@ -183,6 +192,8 @@ public sealed partial class MainViewModel(
         SelectedUnicodeBlock = CmapParser.StandardBlocks[0];
 
         await RefreshMetadataCollectionsAsync();
+        // 先将上次进程退出残留的会话级临时激活状态归零，再按用户持久激活标记重新注入 GDI
+        await repository.ResetSessionActivationsAsync();
         await RestorePersistentActivationsAsync();
         await watcherService.StartWatchingAsync();
 
@@ -303,6 +314,21 @@ public sealed partial class MainViewModel(
         foreach (var f in CompareFonts) f.PreviewSize = value;
     }
 
+    partial void OnPreviewWeightOverrideChanged(double value)
+    {
+        EffectivePreviewWeight = Math.Clamp((int)Math.Round(value), 100, 900);
+    }
+
+    /// <summary>
+    /// 在浅色/深色主题切换时刷新所有字体项与检查器中的动态徽章画刷。
+    /// </summary>
+    public void RefreshAllThemeBindings()
+    {
+        foreach (var f in Fonts) f.RefreshThemeBindings();
+        foreach (var f in CompareFonts) f.RefreshThemeBindings();
+        SelectedFont?.RefreshThemeBindings();
+    }
+
     partial void OnSelectedFontChanged(FontFaceViewModel? value)
     {
         _ = LoadSelectedFontDetailsAsync(value);
@@ -330,6 +356,11 @@ public sealed partial class MainViewModel(
     [RelayCommand]
     public async Task QueryFontsAsync(CancellationToken ct = default)
     {
+        _queryCts?.Cancel();
+        _queryCts?.Dispose();
+        _queryCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var token = _queryCts.Token;
+
         FontCategory? cat = ActiveCategoryNav ?? SelectedCategoryIndex switch
         {
             1 => FontCategory.CjkHeiTi,
@@ -402,29 +433,78 @@ public sealed partial class MainViewModel(
             TagId = ActiveTagId,
             SortBy = sortBy,
             SortDescending = sortDesc,
-            Take = 500,
+            Skip = 0,
+            Take = PageSize,
         };
+        _lastActiveFilter = filter;
 
-        var res = await repository.QueryFacesAsync(filter, ct);
-
-        IReadOnlyList<FontFaceRecord> items = res.Items;
-        int total = res.TotalCount;
-        if (ActiveSection == "installed")
+        try
         {
-            var userRes = await repository.QueryFacesAsync(filter with { ActivationState = ActivationState.InstalledUser }, ct);
-            items = res.Items.Concat(userRes.Items).OrderBy(f => f.DisplayFamily, StringComparer.OrdinalIgnoreCase).ToList();
-            total = res.TotalCount + userRes.TotalCount;
-        }
+            var res = await repository.QueryFacesAsync(filter, token);
 
-        Fonts.Clear();
-        foreach (var face in items)
+            IReadOnlyList<FontFaceRecord> items = res.Items;
+            int total = res.TotalCount;
+            if (ActiveSection == "installed")
+            {
+                var userRes = await repository.QueryFacesAsync(filter with { ActivationState = ActivationState.InstalledUser, Take = 5000 }, token);
+                var machineRes = res.TotalCount > PageSize
+                    ? await repository.QueryFacesAsync(filter with { Take = 5000 }, token)
+                    : res;
+                items = machineRes.Items.Concat(userRes.Items).OrderBy(f => f.DisplayFamily, StringComparer.OrdinalIgnoreCase).ToList();
+                total = items.Count;
+            }
+
+            if (token.IsCancellationRequested) return;
+
+            Fonts.Clear();
+            foreach (var face in items)
+            {
+                Fonts.Add(new FontFaceViewModel(face, SampleText, PreviewFontSize));
+            }
+
+            MatchedCount = total;
+            UpdatePaginationState();
+            if (SelectedFont is null && Fonts.Count > 0) SelectedFont = Fonts[0];
+            StatusMessage = $"共 {Summary.TotalFaces:N0} 款字体 · 当前筛选命中 {total:N0} 款（已显示 {Fonts.Count:N0} 款）";
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    [RelayCommand]
+    public async Task LoadMoreFontsAsync()
+    {
+        if (!HasMoreFonts || _lastActiveFilter is null || ActiveSection == "installed") return;
+        var nextFilter = _lastActiveFilter with { Skip = Fonts.Count, Take = PageSize };
+        var res = await repository.QueryFacesAsync(nextFilter);
+        foreach (var face in res.Items)
         {
             Fonts.Add(new FontFaceViewModel(face, SampleText, PreviewFontSize));
         }
+        MatchedCount = res.TotalCount;
+        UpdatePaginationState();
+        StatusMessage = $"共 {Summary.TotalFaces:N0} 款字体 · 当前筛选命中 {MatchedCount:N0} 款（已显示 {Fonts.Count:N0} 款）";
+    }
 
-        MatchedCount = total;
-        if (SelectedFont is null && Fonts.Count > 0) SelectedFont = Fonts[0];
-        StatusMessage = $"共 {Summary.TotalFaces:N0} 款字体 · 当前筛选命中 {total:N0} 款";
+    private void UpdatePaginationState()
+    {
+        HasMoreFonts = ActiveSection != "installed" && Fonts.Count < MatchedCount;
+        int remaining = Math.Max(0, MatchedCount - Fonts.Count);
+        LoadMoreButtonLabel = $"加载更多字体（剩余 {remaining:N0} 款）";
+    }
+
+    private async Task<List<FontFaceRecord>> QueryAllFacesPagedAsync(CancellationToken ct = default)
+    {
+        var all = new List<FontFaceRecord>();
+        int skip = 0;
+        const int batch = 2000;
+        while (true)
+        {
+            var page = await repository.QueryFacesAsync(new FontQueryFilter { Skip = skip, Take = batch }, ct);
+            all.AddRange(page.Items);
+            skip += page.Items.Count;
+            if (page.Items.Count < batch || all.Count >= page.TotalCount) break;
+        }
+        return all;
     }
 
     [RelayCommand]
@@ -930,17 +1010,17 @@ public sealed partial class MainViewModel(
 
     public async Task ExportComplianceCsvAsync(string outputPath)
     {
-        var allFaces = (await repository.QueryFacesAsync(new FontQueryFilter { Take = 5000 })).Items;
+        var allFaces = await QueryAllFacesPagedAsync();
         var lics = await repository.GetLicensesAsync();
         await specimenService.ExportComplianceReportCsvAsync(outputPath, allFaces, lics);
-        ShowBanner($"企业字体合规报告已导出：{outputPath}");
+        ShowBanner($"企业字体合规报告已导出（共 {allFaces.Count:N0} 条）：{outputPath}");
     }
 
     public async Task ExportInventoryCsvAsync(string outputPath)
     {
-        var allFaces = (await repository.QueryFacesAsync(new FontQueryFilter { Take = 5000 })).Items;
+        var allFaces = await QueryAllFacesPagedAsync();
         await specimenService.ExportInventoryCsvAsync(outputPath, allFaces);
-        ShowBanner($"字体清单 CSV 已导出：{outputPath}");
+        ShowBanner($"字体清单 CSV 已导出（共 {allFaces.Count:N0} 条）：{outputPath}");
     }
 
     // ==================== LICENSES & COMPLIANCE ====================
@@ -1003,16 +1083,16 @@ public sealed partial class MainViewModel(
         switch (preset)
         {
             case "dark":
-                PreviewSurfaceColor = Color.FromArgb(255, 24, 24, 27);
-                PreviewTextColor = Color.FromArgb(255, 244, 244, 245);
+                PreviewSurfaceColor = Color.FromArgb(255, 20, 22, 27);
+                PreviewTextColor = Color.FromArgb(255, 243, 245, 248);
                 break;
             case "cream":
                 PreviewSurfaceColor = Color.FromArgb(255, 250, 246, 236);
-                PreviewTextColor = Color.FromArgb(255, 42, 36, 28);
+                PreviewTextColor = Color.FromArgb(255, 36, 30, 22);
                 break;
             default:
-                PreviewSurfaceColor = Color.FromArgb(255, 252, 253, 255);
-                PreviewTextColor = Color.FromArgb(255, 24, 26, 31);
+                PreviewSurfaceColor = Colors.White;
+                PreviewTextColor = Color.FromArgb(255, 17, 19, 24);
                 break;
         }
     }
@@ -1042,6 +1122,8 @@ public sealed partial class MainViewModel(
         var m = vm.Model;
 
         SelectedRatingValue = vm.Rating;
+        PreviewWeightOverride = Math.Clamp(m.Weight, 100, 900);
+        EffectivePreviewWeight = Math.Clamp(m.Weight, 100, 900);
         EditFamilyName = m.FamilyName;
         EditSubfamilyName = m.SubfamilyName;
         EditFullName = m.FullName;
@@ -1187,6 +1269,9 @@ public sealed partial class MainViewModel(
     {
         AuditLogs.Clear();
         foreach (var a in await auditLog.GetRecentAsync(200)) AuditLogs.Add(a);
+        var verification = await repository.VerifyAuditChainAsync();
+        AuditChainIsIntact = verification.IsValid;
+        AuditChainStatusText = verification.Message;
     }
 
     private async Task RefreshMetadataCollectionsAsync()
@@ -1210,6 +1295,8 @@ public sealed partial class MainViewModel(
     {
         _searchCts?.Cancel();
         _searchCts?.Dispose();
+        _queryCts?.Cancel();
+        _queryCts?.Dispose();
         _detailCts?.Cancel();
         _detailCts?.Dispose();
         watcherService.Dispose();

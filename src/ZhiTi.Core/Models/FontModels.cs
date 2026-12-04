@@ -74,6 +74,8 @@ public sealed record FontFaceRecord
     }
 
     public string SubfamilyName { get; init; } = "Regular";
+    /// <summary>英文家族名（en-US 0x0409），用于 DirectWrite/XAML 加载未安装中文字体时避免名称不匹配回退。</summary>
+    public string EnglishFamilyName { get; init; } = "";
     public string? TypographicFamily { get; init; }
     public string? TypographicSubfamily { get; init; }
     public string FullName { get; init; } = "";
@@ -268,7 +270,15 @@ public sealed record DocumentFontCheckResult(
     public int MissingCount => Usages.Count(u => u.Status == DocumentFontStatus.Missing);
 }
 
-/// <summary>企业级本地组策略配置（对应注册表 HKLM\SOFTWARE\Policies\ZhiTi\FontManager）。</summary>
+/// <summary>审计链完整性校验结果。</summary>
+public sealed record AuditChainVerification(
+    bool IsValid,
+    int TotalEntries,
+    int VerifiedEntries,
+    long? FirstBrokenId,
+    string Message);
+
+/// <summary>企业级本地组策略配置（安全敏感项严格只读 HKLM\SOFTWARE\Policies\ZhiTi\FontManager）。</summary>
 public sealed record EnterprisePolicy(
     bool AllowSystemInstall = true,
     bool AllowUserInstall = true,
@@ -276,7 +286,8 @@ public sealed record EnterprisePolicy(
     bool AllowFsTypeEditing = false,
     IReadOnlyList<string>? AllowedSources = null,
     IReadOnlyList<string>? BlockedVendors = null,
-    EnterpriseRole DefaultRole = EnterpriseRole.Admin)
+    EnterpriseRole DefaultRole = EnterpriseRole.Admin,
+    string PolicySource = "默认单机配置")
 {
     public static EnterprisePolicy Default { get; } = new();
 }

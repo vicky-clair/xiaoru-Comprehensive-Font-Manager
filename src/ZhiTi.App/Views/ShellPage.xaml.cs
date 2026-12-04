@@ -28,12 +28,17 @@ public sealed partial class ShellPage : Page
     {
         ViewModel = App.GetService<MainViewModel>();
         InitializeComponent();
+        ActualThemeChanged += (_, _) =>
+        {
+            bool isDark = ActualTheme == ElementTheme.Dark;
+            SyncThemeVisuals(isDark);
+            OnThemeApplied?.Invoke(isDark ? ElementTheme.Dark : ElementTheme.Light);
+        };
         Loaded += async (_, _) =>
         {
             bool isDark = ActualTheme == ElementTheme.Dark;
-            ThemeToggleIcon.Glyph = isDark ? "\uE706" : "\uE708";
-            ViewModel.SetPreviewTheme(isDark ? "dark" : "light");
-            OnThemeApplied?.Invoke(ActualTheme);
+            SyncThemeVisuals(isDark);
+            OnThemeApplied?.Invoke(isDark ? ElementTheme.Dark : ElementTheme.Light);
             await ViewModel.InitializeAsync();
         };
     }
@@ -223,17 +228,27 @@ public sealed partial class ShellPage : Page
 
     private void QuickToggleTheme_Click(object sender, RoutedEventArgs e)
     {
-        bool isDark = RootGrid.ActualTheme == ElementTheme.Dark;
+        bool isDark = ActualTheme == ElementTheme.Dark;
         ApplyTheme(isDark ? ElementTheme.Light : ElementTheme.Dark);
     }
 
     private void ApplyTheme(ElementTheme theme)
     {
+        // 关键：必须设置在 Page 根元素上（而非内部 Grid），否则 NavigationView、DataTemplate、ComboBox 与 TextBlock 会保留旧主题的白色/黑色文字导致“白底白字”！
+        RequestedTheme = theme;
         RootGrid.RequestedTheme = theme;
         bool willBeDark = theme == ElementTheme.Dark || (theme == ElementTheme.Default && ActualTheme == ElementTheme.Dark);
-        ThemeToggleIcon.Glyph = willBeDark ? "\uE706" : "\uE708"; // Sun in dark mode, Moon in light mode
-        ViewModel.SetPreviewTheme(willBeDark ? "dark" : "light");
+        SyncThemeVisuals(willBeDark);
         OnThemeApplied?.Invoke(willBeDark ? ElementTheme.Dark : ElementTheme.Light);
+    }
+
+    private void SyncThemeVisuals(bool isDark)
+    {
+        ThemeToggleIcon.Glyph = isDark ? "\uE706" : "\uE708";
+        ThemeToggleLabel.Text = isDark ? "浅色" : "深色";
+        FontFaceViewModel.SetGlobalDarkMode(isDark);
+        ViewModel.RefreshAllThemeBindings();
+        ViewModel.SetPreviewTheme(isDark ? "dark" : "light");
     }
 
     private void InspectorTab_Checked(object sender, RoutedEventArgs e)

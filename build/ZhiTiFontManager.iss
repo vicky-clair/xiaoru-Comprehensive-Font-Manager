@@ -1,5 +1,7 @@
 #define MyAppName "Xiaoru Comprehensive Font Manager"
-#define MyAppVersion "1.0.0"
+#ifndef MyAppVersion
+  #define MyAppVersion "1.1.0"
+#endif
 #define MyAppPublisher "Xiaoru"
 #define MyAppExeName "ZhiTi.App.exe"
 #define CommonDir "..\dist\pkg-common"
@@ -115,4 +117,41 @@ begin
     exit;
   end;
   Result := Pos(';' + UpperCase(Param) + ';', ';' + UpperCase(OrigPath) + ';') = 0;
+end;
+
+procedure RemovePathFromUserEnv(DirToRemove: string);
+var
+  OrigPath, UpperOrig, UpperTarget, NewPath: string;
+  P: Integer;
+begin
+  if not RegQueryStringValue(HKEY_CURRENT_USER, 'Environment', 'Path', OrigPath) then
+    exit;
+
+  UpperOrig := ';' + UpperCase(OrigPath) + ';';
+  UpperTarget := ';' + UpperCase(DirToRemove) + ';';
+  P := Pos(UpperTarget, UpperOrig);
+  if P = 0 then
+    exit;
+
+  NewPath := OrigPath;
+  if P = 1 then
+  begin
+    Delete(NewPath, 1, Length(DirToRemove));
+    if (Length(NewPath) > 0) and (NewPath[1] = ';') then
+      Delete(NewPath, 1, 1);
+  end
+  else
+  begin
+    Delete(NewPath, P - 1, Length(DirToRemove) + 1);
+  end;
+
+  RegWriteExpandStringValue(HKEY_CURRENT_USER, 'Environment', 'Path', NewPath);
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usPostUninstall then
+  begin
+    RemovePathFromUserEnv(ExpandConstant('{app}'));
+  end;
 end;

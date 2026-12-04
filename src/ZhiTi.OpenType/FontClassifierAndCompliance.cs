@@ -33,16 +33,18 @@ public static class FontClassifier
         if (isCjk)
         {
             if (lower.Contains("仿宋") || lower.Contains("fangsong")) return FontCategory.CjkFangSong;
-            if (lower.Contains('楷') || lower.Contains("kaiti") || lower.Contains("kai ")) return FontCategory.CjkKaiTi;
+            if (lower.Contains('楷') || lower.Contains("kaiti") || ContainsWord(lower, "kai")) return FontCategory.CjkKaiTi;
             if (lower.Contains("手写") || lower.Contains("行书") || lower.Contains("草书") || lower.Contains("书法") || lower.Contains("隶书") || lower.Contains("xingkai"))
                 return FontCategory.CjkShouXie;
-            if (lower.Contains('宋') || lower.Contains('明') || lower.Contains("song") || lower.Contains("ming") || lower.Contains("mincho") || lower.Contains("serif"))
+            if (lower.Contains('宋') || lower.Contains('明') || ContainsWordOrSuffix(lower, "song") || ContainsWordOrSuffix(lower, "ming") || lower.Contains("mincho") || ContainsWord(lower, "serif"))
                 return FontCategory.CjkSongTi;
-            if (lower.Contains('黑') || lower.Contains("雅黑") || lower.Contains("兰亭") || lower.Contains("hei") || lower.Contains("gothic") || lower.Contains("sans") || lower.Contains("dengxian") || lower.Contains("等线") || lower.Contains('圆'))
+            if (lower.Contains('黑') || lower.Contains("雅黑") || lower.Contains("兰亭") || ContainsWordOrSuffix(lower, "hei") || lower.Contains("heiti") || lower.Contains("gothic") || ContainsWord(lower, "sans") || lower.Contains("dengxian") || lower.Contains("等线") || lower.Contains('圆'))
                 return FontCategory.CjkHeiTi;
         }
 
-        if (isMonospace || lower.Contains("mono") || lower.Contains("code") || lower.Contains("consolas") || lower.Contains("courier"))
+        if (isMonospace || ContainsWordOrSuffix(lower, "mono") || ContainsWord(lower, "code") ||
+            lower.Contains("firacode") || lower.Contains("sourcecode") || lower.Contains("cascadiacode") ||
+            lower.Contains("consolas") || lower.Contains("courier"))
             return FontCategory.Monospace;
 
         if (os2 is not null && os2.Panose.Length == 10)
@@ -75,13 +77,13 @@ public static class FontClassifier
             }
         }
 
-        if (lower.Contains("script") || lower.Contains("brush") || lower.Contains("hand") || lower.Contains("cursive"))
+        if (ContainsWord(lower, "script") || ContainsWord(lower, "brush") || ContainsWord(lower, "hand") || lower.Contains("handwrit") || lower.Contains("cursive"))
             return FontCategory.Script;
-        if (lower.Contains("serif") || lower.Contains("times") || lower.Contains("garamond") || lower.Contains("georgia") || lower.Contains("cambria"))
+        if (ContainsWord(lower, "serif") || ContainsWord(lower, "times") || lower.Contains("garamond") || lower.Contains("georgia") || lower.Contains("cambria"))
             return FontCategory.Serif;
-        if (lower.Contains("sans") || lower.Contains("arial") || lower.Contains("segoe") || lower.Contains("helvetica") || lower.Contains("inter") || lower.Contains("roboto"))
+        if (ContainsWord(lower, "sans") || lower.Contains("arial") || lower.Contains("segoe") || lower.Contains("helvetica") || ContainsWord(lower, "inter") || lower.Contains("roboto"))
             return FontCategory.SansSerif;
-        if (lower.Contains("display") || lower.Contains("poster") || lower.Contains("impact") || lower.Contains("decorative"))
+        if (ContainsWord(lower, "display") || ContainsWord(lower, "poster") || ContainsWord(lower, "impact") || lower.Contains("decorative"))
             return FontCategory.Display;
 
         return isCjk ? FontCategory.CjkHeiTi : FontCategory.Uncategorized;
@@ -89,6 +91,39 @@ public static class FontClassifier
 
     private static bool ContainsCjkName(string s) =>
         s.Any(c => c is >= '\u4E00' and <= '\u9FFF');
+
+    /// <summary>
+    /// 独立英文词边界匹配（避免 "inter" 误中 "international"、"hand" 误中 "chandelier"）。
+    /// </summary>
+    private static bool ContainsWord(string text, string word)
+    {
+        int idx = 0;
+        while ((idx = text.IndexOf(word, idx, StringComparison.Ordinal)) >= 0)
+        {
+            bool leftOk = idx == 0 || !char.IsAsciiLetter(text[idx - 1]);
+            int end = idx + word.Length;
+            bool rightOk = end >= text.Length || !char.IsAsciiLetter(text[end]);
+            if (leftOk && rightOk) return true;
+            idx += word.Length;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// 词尾边界匹配（允许 "SimHei"/"YaHei"/"DejaVuSansMono" 等复合词后缀命中，但拒绝 "Heidelberg"/"Monotype" 前缀误判）。
+    /// </summary>
+    private static bool ContainsWordOrSuffix(string text, string suffix)
+    {
+        int idx = 0;
+        while ((idx = text.IndexOf(suffix, idx, StringComparison.Ordinal)) >= 0)
+        {
+            int end = idx + suffix.Length;
+            bool rightOk = end >= text.Length || !char.IsAsciiLetter(text[end]);
+            if (rightOk) return true;
+            idx += suffix.Length;
+        }
+        return false;
+    }
 }
 
 /// <summary>
@@ -148,6 +183,8 @@ public static class ComplianceAnalyzer
             {
                 if (rule.Commercial)
                 {
+                    if (inWinFonts)
+                        return ($"{rule.VendorName} (Windows 预装，商业出版需确认授权)", ComplianceRisk.Medium);
                     return (rule.VendorName, ComplianceRisk.High);
                 }
                 if (rule.VendorName.StartsWith("Microsoft", StringComparison.Ordinal) || inWinFonts)

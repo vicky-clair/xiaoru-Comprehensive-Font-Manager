@@ -55,8 +55,17 @@ public sealed partial class DocumentFontAnalyzer(IFontRepository repository) : I
                 break;
         }
 
-        // Load local library index to match discovered fonts
-        var allFaces = (await repository.QueryFacesAsync(new FontQueryFilter { Take = 5000 }, ct)).Items;
+        // Load local library index across all pages to match discovered fonts accurately
+        var allFaces = new List<FontFaceRecord>();
+        int skip = 0;
+        const int pageSize = 2000;
+        while (true)
+        {
+            var page = await repository.QueryFacesAsync(new FontQueryFilter { Skip = skip, Take = pageSize }, ct);
+            allFaces.AddRange(page.Items);
+            skip += page.Items.Count;
+            if (page.Items.Count < pageSize || allFaces.Count >= page.TotalCount) break;
+        }
         var index = BuildLookupIndex(allFaces);
 
         var usages = new List<DocumentFontUsage>(discovered.Count);
@@ -127,12 +136,56 @@ public sealed partial class DocumentFontAnalyzer(IFontRepository repository) : I
         }
     }
 
+    private const long MaxPdfInspectBytes = 64L * 1024 * 1024; // 64 MB 内存保护上限
+    private const int MaxDecompressedStreamBytes = 2 * 1024 * 1024; // 单流最大解压 2 MB 防压缩炸弹
+
     private static async Task ExtractFromPdfAsync(string path, Dictionary<string, string> discovered, CancellationToken ct)
     {
+        var fi = new FileInfo(path);
+        if (fi.Length > MaxPdfInspectBytes)
+            throw new InvalidOperationException($"PDF 文件过大（{fi.Length / 1024.0 / 1024.0:F1} MB），已超出离线扫描 64 MB 安全上限。");
+
         byte[] bytes = await File.ReadAllBytesAsync(path, ct);
         string latin1 = Encoding.Latin1.GetString(bytes);
 
-        foreach (Match m in PdfBaseFontRegex().Matches(latin1))
+        // 1. 扫描明文 PDF 对象中的 /BaseFont
+        ExtractBaseFontsFromPdfText(latin1, "PDF /BaseFont", discovered);
+
+        // 2. 扫描 PDF 1.5+ FlateDecode 压缩流（/ObjStm 等）以检出压缩对象内的 /BaseFont
+        int pos = 0;
+        byte[] startMarker = "stream"u8.ToArray();
+        byte[] endMarker = "endstream"u8.ToArray();
+        while (pos < bytes.Length)
+        {
+            int sIdx = bytes.AsSpan(pos).IndexOf(startMarker);
+            if (sIdx < 0) break;
+            sIdx += pos;
+            int dataStart = sIdx + startMarker.Length;
+            if (dataStart < bytes.Length && bytes[dataStart] == '\r') dataStart++;
+            if (dataStart < bytes.Length && bytes[dataStart] == '\n') dataStart++;
+
+            int eRel = bytes.AsSpan(dataStart).IndexOf(endMarker);
+            if (eRel < 0) break;
+            int dataEnd = dataStart + eRel;
+            pos = dataEnd + endMarker.Length;
+
+            int streamLen = dataEnd - dataStart;
+            // ZLib 头部通常以 0x78 (0x01 / 0x5E / 0x9C / 0xDA) 开头
+            if (streamLen > 8 && bytes[dataStart] == 0x78)
+            {
+                if (TryDecompressZlib(bytes, dataStart, streamLen, out string? inflated) &&
+                    inflated is not null &&
+                    inflated.Contains("/BaseFont", StringComparison.Ordinal))
+                {
+                    ExtractBaseFontsFromPdfText(inflated, "PDF /ObjStm (/BaseFont)", discovered);
+                }
+            }
+        }
+    }
+
+    private static void ExtractBaseFontsFromPdfText(string text, string source, Dictionary<string, string> discovered)
+    {
+        foreach (Match m in PdfBaseFontRegex().Matches(text))
         {
             string raw = DecodePdfName(m.Groups[1].Value);
             // Strip 6-char uppercase subset tag like "ABCDEF+SimHei"
@@ -141,7 +194,33 @@ public sealed partial class DocumentFontAnalyzer(IFontRepository repository) : I
             {
                 raw = raw[(plus + 1)..];
             }
-            AddCandidate(raw, "PDF /BaseFont", discovered);
+            AddCandidate(raw, source, discovered);
+        }
+    }
+
+    private static bool TryDecompressZlib(byte[] source, int offset, int count, out string? text)
+    {
+        text = null;
+        try
+        {
+            using var input = new MemoryStream(source, offset, count, writable: false);
+            using var zlib = new ZLibStream(input, CompressionMode.Decompress);
+            using var output = new MemoryStream();
+            byte[] buffer = new byte[8192];
+            int total = 0;
+            int read;
+            while ((read = zlib.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                total += read;
+                if (total > MaxDecompressedStreamBytes) return false;
+                output.Write(buffer, 0, read);
+            }
+            text = Encoding.Latin1.GetString(output.GetBuffer(), 0, (int)output.Length);
+            return true;
+        }
+        catch
+        {
+            return false;
         }
     }
 
@@ -208,6 +287,7 @@ public sealed partial class DocumentFontAnalyzer(IFontRepository repository) : I
         {
             RegisterKey(map, f.DisplayFamily, f);
             RegisterKey(map, f.FamilyName, f);
+            RegisterKey(map, f.EnglishFamilyName, f);
             RegisterKey(map, f.FullName, f);
             RegisterKey(map, f.PostScriptName, f);
             int dash = f.PostScriptName.IndexOf('-');

@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
@@ -93,6 +94,7 @@ public sealed class SqliteFontRepository : IFontRepository, IDisposable
                     file_id INTEGER NOT NULL REFERENCES font_files(id) ON DELETE CASCADE,
                     face_index INTEGER NOT NULL,
                     family TEXT NOT NULL,
+                    english_family TEXT NOT NULL DEFAULT '',
                     subfamily TEXT NOT NULL,
                     typo_family TEXT NULL,
                     typo_subfamily TEXT NULL,
@@ -189,20 +191,32 @@ public sealed class SqliteFontRepository : IFontRepository, IDisposable
                     action INTEGER NOT NULL,
                     face_id INTEGER NULL,
                     target_name TEXT NOT NULL,
-                    detail_json TEXT NOT NULL
+                    detail_json TEXT NOT NULL,
+                    prev_hash TEXT NOT NULL DEFAULT '',
+                    entry_hash TEXT NOT NULL DEFAULT ''
                 );
                 CREATE INDEX IF NOT EXISTS idx_audit_at ON audit_logs(at_utc DESC);
                 """;
             await cmd.ExecuteNonQueryAsync(ct);
 
-            // Idempotent migration for existing databases
-            try
+            // Idempotent migrations for existing databases
+            string[] migrations =
+            [
+                "ALTER TABLE font_faces ADD COLUMN auto_activate INTEGER NOT NULL DEFAULT 0;",
+                "ALTER TABLE font_faces ADD COLUMN english_family TEXT NOT NULL DEFAULT '';",
+                "ALTER TABLE audit_logs ADD COLUMN prev_hash TEXT NOT NULL DEFAULT '';",
+                "ALTER TABLE audit_logs ADD COLUMN entry_hash TEXT NOT NULL DEFAULT '';",
+            ];
+            foreach (string sql in migrations)
             {
-                await using var mig = conn.CreateCommand();
-                mig.CommandText = "ALTER TABLE font_faces ADD COLUMN auto_activate INTEGER NOT NULL DEFAULT 0;";
-                await mig.ExecuteNonQueryAsync(ct);
+                try
+                {
+                    await using var mig = conn.CreateCommand();
+                    mig.CommandText = sql;
+                    await mig.ExecuteNonQueryAsync(ct);
+                }
+                catch (SqliteException) { /* Column already exists */ }
             }
-            catch (SqliteException) { /* Column already exists */ }
 
             await SeedDefaultSmartCollectionsAsync(conn, ct);
         }
@@ -342,7 +356,7 @@ public sealed class SqliteFontRepository : IFontRepository, IDisposable
         DateTimeOffset.Parse(r.GetString(5)), (FontFormat)r.GetInt32(6), r.GetInt32(7),
         (FontFileStatus)r.GetInt32(8), r.IsDBNull(9) ? null : r.GetString(9));
 
-    public async Task UpsertFileWithFacesAsync(FontFileRecord file, IReadOnlyList<FontFaceRecord> faces, CancellationToken ct = default)
+    public async Task<IReadOnlyList<long>> UpsertFileWithFacesAsync(FontFileRecord file, IReadOnlyList<FontFaceRecord> faces, CancellationToken ct = default)
     {
         await _writeLock.WaitAsync(ct);
         try
@@ -380,6 +394,7 @@ public sealed class SqliteFontRepository : IFontRepository, IDisposable
                 fileId = Convert.ToInt64(await fcmd.ExecuteScalarAsync(ct));
             }
 
+            var upsertedIds = new List<long>(faces.Count);
             foreach (var face in faces)
             {
                 long faceId;
@@ -388,14 +403,14 @@ public sealed class SqliteFontRepository : IFontRepository, IDisposable
                     cmd.Transaction = tx;
                     cmd.CommandText = """
                         INSERT INTO font_faces (
-                            file_id, face_index, family, subfamily, typo_family, typo_subfamily,
+                            file_id, face_index, family, english_family, subfamily, typo_family, typo_subfamily,
                             full_name, postscript, version, weight, width, italic, monospace, variable, color,
                             panose, fs_type, vendor_id, vendor_name, designer, copyright, license_text, license_url, sample_text,
                             glyph_count, units_per_em, ascender, descender, category, scripts, features, variable_axes_json,
                             gb2312_cov, cjk_cov, latin_cov, base_compliance_risk, compliance_risk,
                             activation_state, install_scope, registry_value_name, indexed_at
                         ) VALUES (
-                            $fid, $idx, $fam, $sub, $tfam, $tsub,
+                            $fid, $idx, $fam, $efam, $sub, $tfam, $tsub,
                             $full, $ps, $ver, $wt, $wd, $it, $mo, $va, $co,
                             $pan, $fst, $vid, $vname, $des, $copy, $lic, $lurl, $samp,
                             $gc, $upm, $asc, $desc, $cat, $scr, $feat, $axes,
@@ -403,7 +418,7 @@ public sealed class SqliteFontRepository : IFontRepository, IDisposable
                             $act, $scope, $reg, $iat
                         )
                         ON CONFLICT(file_id, face_index) DO UPDATE SET
-                            family = excluded.family, subfamily = excluded.subfamily,
+                            family = excluded.family, english_family = excluded.english_family, subfamily = excluded.subfamily,
                             typo_family = excluded.typo_family, typo_subfamily = excluded.typo_subfamily,
                             full_name = excluded.full_name, postscript = excluded.postscript,
                             version = excluded.version, weight = excluded.weight, width = excluded.width,
@@ -426,6 +441,7 @@ public sealed class SqliteFontRepository : IFontRepository, IDisposable
                     cmd.Parameters.AddWithValue("$fid", fileId);
                     cmd.Parameters.AddWithValue("$idx", face.FaceIndex);
                     cmd.Parameters.AddWithValue("$fam", face.FamilyName);
+                    cmd.Parameters.AddWithValue("$efam", face.EnglishFamilyName);
                     cmd.Parameters.AddWithValue("$sub", face.SubfamilyName);
                     cmd.Parameters.AddWithValue("$tfam", (object?)face.TypographicFamily ?? DBNull.Value);
                     cmd.Parameters.AddWithValue("$tsub", (object?)face.TypographicSubfamily ?? DBNull.Value);
@@ -465,6 +481,7 @@ public sealed class SqliteFontRepository : IFontRepository, IDisposable
                     cmd.Parameters.AddWithValue("$reg", (object?)face.RegistryValueName ?? DBNull.Value);
                     cmd.Parameters.AddWithValue("$iat", face.IndexedAt.ToString("O"));
                     faceId = Convert.ToInt64(await cmd.ExecuteScalarAsync(ct));
+                    upsertedIds.Add(faceId);
                 }
 
                 await using (var ftsDel = conn.CreateCommand())
@@ -482,8 +499,12 @@ public sealed class SqliteFontRepository : IFontRepository, IDisposable
                         INSERT INTO font_fts (face_id, family, subfamily, full_name, postscript, vendor_name, designer, copyright)
                         VALUES ($id, $fam, $sub, $full, $ps, $vn, $des, $copy);
                         """;
+                    string ftsFamily = string.IsNullOrWhiteSpace(face.EnglishFamilyName) ||
+                                       string.Equals(face.EnglishFamilyName, face.DisplayFamily, StringComparison.OrdinalIgnoreCase)
+                        ? face.DisplayFamily
+                        : $"{face.DisplayFamily} {face.EnglishFamilyName}";
                     ftsIns.Parameters.AddWithValue("$id", faceId);
-                    ftsIns.Parameters.AddWithValue("$fam", face.DisplayFamily);
+                    ftsIns.Parameters.AddWithValue("$fam", ftsFamily);
                     ftsIns.Parameters.AddWithValue("$sub", face.DisplaySubfamily);
                     ftsIns.Parameters.AddWithValue("$full", face.FullName);
                     ftsIns.Parameters.AddWithValue("$ps", face.PostScriptName);
@@ -495,6 +516,7 @@ public sealed class SqliteFontRepository : IFontRepository, IDisposable
             }
 
             await tx.CommitAsync(ct);
+            return upsertedIds;
         }
         finally { _writeLock.Release(); }
     }
@@ -561,7 +583,7 @@ public sealed class SqliteFontRepository : IFontRepository, IDisposable
             }
             else
             {
-                where.Add("(ff.family LIKE $lk OR ff.typo_family LIKE $lk OR ff.full_name LIKE $lk OR ff.postscript LIKE $lk OR ff.vendor_name LIKE $lk OR ff.designer LIKE $lk)");
+                where.Add("(ff.family LIKE $lk OR ff.english_family LIKE $lk OR ff.typo_family LIKE $lk OR ff.full_name LIKE $lk OR ff.postscript LIKE $lk OR ff.vendor_name LIKE $lk OR ff.designer LIKE $lk)");
                 parameters.Add(("$lk", $"%{q}%"));
             }
         }
@@ -756,6 +778,22 @@ public sealed class SqliteFontRepository : IFontRepository, IDisposable
             }
 
             await tx.CommitAsync(ct);
+        }
+        finally { _writeLock.Release(); }
+    }
+
+    /// <summary>
+    /// 启动时将上次进程残留的会话级临时激活状态重置为未激活，再由持久化自动激活逻辑精确重新注入 GDI。
+    /// </summary>
+    public async Task ResetSessionActivationsAsync(CancellationToken ct = default)
+    {
+        await _writeLock.WaitAsync(ct);
+        try
+        {
+            await using var conn = await OpenConnectionAsync(ct);
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = "UPDATE font_faces SET activation_state = 0 WHERE activation_state = 1;";
+            await cmd.ExecuteNonQueryAsync(ct);
         }
         finally { _writeLock.Release(); }
     }
@@ -1105,21 +1143,109 @@ public sealed class SqliteFontRepository : IFontRepository, IDisposable
         try
         {
             await using var conn = await OpenConnectionAsync(ct);
-            await using var cmd = conn.CreateCommand();
-            cmd.CommandText = """
-                INSERT INTO audit_logs (at_utc, user_name, machine_name, action, face_id, target_name, detail_json)
-                VALUES ($at, $u, $m, $a, $f, $t, $d);
-                """;
-            cmd.Parameters.AddWithValue("$at", entry.TimestampUtc.ToString("O"));
-            cmd.Parameters.AddWithValue("$u", entry.UserName);
-            cmd.Parameters.AddWithValue("$m", entry.MachineName);
-            cmd.Parameters.AddWithValue("$a", (int)entry.Action);
-            cmd.Parameters.AddWithValue("$f", (object?)entry.FaceId ?? DBNull.Value);
-            cmd.Parameters.AddWithValue("$t", entry.TargetName);
-            cmd.Parameters.AddWithValue("$d", entry.DetailJson);
-            await cmd.ExecuteNonQueryAsync(ct);
+            await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync(ct);
+
+            string prevHash = "";
+            await using (var lastCmd = conn.CreateCommand())
+            {
+                lastCmd.Transaction = tx;
+                lastCmd.CommandText = "SELECT entry_hash FROM audit_logs ORDER BY id DESC LIMIT 1;";
+                object? scalar = await lastCmd.ExecuteScalarAsync(ct);
+                if (scalar is string s && !string.IsNullOrEmpty(s))
+                    prevHash = s;
+            }
+
+            string atUtcIso = entry.TimestampUtc.ToString("O");
+            string entryHash = ComputeAuditEntryHash(
+                prevHash, atUtcIso, entry.UserName, entry.MachineName,
+                (int)entry.Action, entry.FaceId, entry.TargetName, entry.DetailJson);
+
+            await using (var cmd = conn.CreateCommand())
+            {
+                cmd.Transaction = tx;
+                cmd.CommandText = """
+                    INSERT INTO audit_logs (at_utc, user_name, machine_name, action, face_id, target_name, detail_json, prev_hash, entry_hash)
+                    VALUES ($at, $u, $m, $a, $f, $t, $d, $ph, $eh);
+                    """;
+                cmd.Parameters.AddWithValue("$at", atUtcIso);
+                cmd.Parameters.AddWithValue("$u", entry.UserName);
+                cmd.Parameters.AddWithValue("$m", entry.MachineName);
+                cmd.Parameters.AddWithValue("$a", (int)entry.Action);
+                cmd.Parameters.AddWithValue("$f", (object?)entry.FaceId ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$t", entry.TargetName);
+                cmd.Parameters.AddWithValue("$d", entry.DetailJson);
+                cmd.Parameters.AddWithValue("$ph", prevHash);
+                cmd.Parameters.AddWithValue("$eh", entryHash);
+                await cmd.ExecuteNonQueryAsync(ct);
+            }
+
+            await tx.CommitAsync(ct);
         }
         finally { _writeLock.Release(); }
+    }
+
+    public async Task<AuditChainVerification> VerifyAuditChainAsync(CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT id, at_utc, user_name, machine_name, action, face_id, target_name, detail_json, prev_hash, entry_hash FROM audit_logs ORDER BY id ASC;";
+
+        int total = 0;
+        int verified = 0;
+        bool chainStarted = false;
+        string expectedPrev = "";
+
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct))
+        {
+            total++;
+            long id = r.GetInt64(0);
+            string atUtc = r.GetString(1);
+            string user = r.GetString(2);
+            string machine = r.GetString(3);
+            int action = r.GetInt32(4);
+            long? faceId = r.IsDBNull(5) ? null : r.GetInt64(5);
+            string target = r.GetString(6);
+            string detail = r.GetString(7);
+            string prevHash = r.IsDBNull(8) ? "" : r.GetString(8);
+            string entryHash = r.IsDBNull(9) ? "" : r.GetString(9);
+
+            if (!chainStarted && string.IsNullOrEmpty(entryHash))
+            {
+                // 旧版迁移前历史记录（无哈希字段），跳过但要求后续链接从空 prev_hash 起步
+                continue;
+            }
+
+            chainStarted = true;
+            if (!string.Equals(prevHash, expectedPrev, StringComparison.Ordinal))
+            {
+                return new AuditChainVerification(false, total, verified, id, $"记录 #{id} 前驱哈希不匹配（疑似删除或篡改历史日志）。");
+            }
+
+            string computed = ComputeAuditEntryHash(prevHash, atUtc, user, machine, action, faceId, target, detail);
+            if (!string.Equals(entryHash, computed, StringComparison.Ordinal))
+            {
+                return new AuditChainVerification(false, total, verified, id, $"记录 #{id} 内容摘要校验失败（日志字段疑似被篡改）。");
+            }
+
+            expectedPrev = entryHash;
+            verified++;
+        }
+
+        string msg = total == 0
+            ? "审计日志为空（哈希链就绪）"
+            : verified == total
+                ? $"完整通过 · 全部 {verified} 条日志 SHA-256 哈希链校验一致"
+                : $"完整通过 · {verified}/{total} 条已签名日志哈希链一致（含 {total - verified} 条升级前历史记录）";
+        return new AuditChainVerification(true, total, verified, null, msg);
+    }
+
+    private static string ComputeAuditEntryHash(
+        string prevHash, string atUtcIso, string userName, string machineName,
+        int action, long? faceId, string targetName, string detailJson)
+    {
+        string payload = $"{prevHash}|{atUtcIso}|{userName}|{machineName}|{action}|{faceId?.ToString() ?? ""}|{targetName}|{detailJson}";
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(payload)));
     }
 
     public async Task<IReadOnlyList<AuditLogEntry>> GetAuditLogsAsync(int take = 200, CancellationToken ct = default)
@@ -1176,7 +1302,7 @@ public sealed class SqliteFontRepository : IFontRepository, IDisposable
             ff.glyph_count, ff.units_per_em, ff.ascender, ff.descender,
             ff.category, ff.scripts, ff.features, ff.variable_axes_json,
             ff.gb2312_cov, ff.cjk_cov, ff.latin_cov, ff.compliance_risk, ff.license_id,
-            ff.is_favorite, ff.rating, ff.activation_state, ff.install_scope, ff.registry_value_name, ff.indexed_at, ff.auto_activate
+            ff.is_favorite, ff.rating, ff.activation_state, ff.install_scope, ff.registry_value_name, ff.indexed_at, ff.auto_activate, ff.english_family
         """;
 
     private static FontFaceRecord ReadFaceRow(SqliteDataReader r) => new()
@@ -1232,6 +1358,7 @@ public sealed class SqliteFontRepository : IFontRepository, IDisposable
         RegistryValueName = r.IsDBNull(48) ? null : r.GetString(48),
         IndexedAt = DateTimeOffset.Parse(r.GetString(49)),
         AutoActivate = r.GetInt32(50) != 0,
+        EnglishFamilyName = r.IsDBNull(51) ? "" : r.GetString(51),
     };
 
     public void Dispose() => _writeLock.Dispose();
