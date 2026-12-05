@@ -1,25 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
 <policyDefinitionResources xmlns:xsd="http://www.w3.org/2001/XMLSchema"
                            xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-                           revision="1.0" schemaVersion="1.0"
+                           revision="1.1" schemaVersion="1.0"
                            xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
   <displayName>Xiaoru Comprehensive Font Manager 企业策略模板</displayName>
-  <description>用于通过组策略或 Microsoft Intune 管理 Xiaoru Comprehensive Font Manager 字体管理工具的安装、编辑和合规策略。</description>
+  <description>用于通过域控组策略或 Microsoft Intune 统一管控 Xiaoru Comprehensive Font Manager 的安装、编辑、角色权限、字体源白名单与合规策略（全部项严格生效于计算机配置 HKLM）。</description>
   <resources>
     <stringTable>
       <string id="ZhiTiFontManager">Xiaoru Comprehensive Font Manager</string>
+      <string id="AllowUserInstall">允许当前用户级安装字体</string>
+      <string id="AllowUserInstall_Help">禁用后，标准用户将无法向 %LOCALAPPDATA%\Microsoft\Windows\Fonts 执行免管理员安装。</string>
       <string id="AllowSystemInstall">允许系统级（所有用户）安装字体</string>
       <string id="AllowSystemInstall_Help">禁用后，用户将无法通过提权助手将字体安装至 %WINDIR%\Fonts。</string>
       <string id="AllowFontEditing">允许编辑字体元数据（name 表）</string>
       <string id="AllowFontEditing_Help">禁用后，所有字体元数据编辑与另存为操作将被阻止。</string>
       <string id="AllowFsTypeEditing">允许修改字体嵌入权限位（OS/2 fsType）</string>
       <string id="AllowFsTypeEditing_Help">默认禁用。修改 fsType 可能违反商业字体许可协议，仅建议向企业法务授权的管理员开启。</string>
+      <string id="DefaultRole">默认 RBAC 角色权限</string>
+      <string id="DefaultRole_Help">配置终端默认操作角色。若部署了任意 HKLM 策略但未显式配置此项，应用自动按最小权限原则降级为 Designer。</string>
+      <string id="Role_Viewer">Viewer（仅查看与预览）</string>
+      <string id="Role_Designer">Designer（预览、激活、安装与对比）</string>
+      <string id="Role_Librarian">Librarian（含元数据编辑与拆包）</string>
+      <string id="Role_Admin">Admin（全部权限，含受策略控制的 fsType 修改）</string>
       <string id="BlockedVendors">禁止安装的字体厂商 ID 列表</string>
       <string id="BlockedVendors_Help">按行输入禁止终端安装的 OS/2 achVendID 或厂商名称（如 FZ、HY、Monotype）。</string>
+      <string id="AllowedSources">允许扫描的自定义字体源目录白名单</string>
+      <string id="AllowedSources_Help">按行输入允许用户添加和扫描的本地或内网共享字体目录根路径（留空则不限制；系统、用户与 Vault 内置源不受此白名单阻断）。</string>
     </stringTable>
     <presentationTable>
+      <presentation id="DefaultRole">
+        <dropdownList refId="DefaultRoleEnum" defaultItem="1">默认角色：</dropdownList>
+      </presentation>
       <presentation id="BlockedVendors">
         <multiTextBox refId="BlockedVendorsList">厂商 ID 或名称（每行一个）：</multiTextBox>
+      </presentation>
+      <presentation id="AllowedSources">
+        <multiTextBox refId="AllowedSourcesList">允许扫描的目录根路径（每行一个）：</multiTextBox>
       </presentation>
     </presentationTable>
   </resources>

@@ -48,12 +48,11 @@ internal sealed class FontBrokerService : IFontBroker
 
     public Task<InstallResult> UninstallSystemFontAsync(string installedPath, string registryValueName, CancellationToken ct = default)
     {
-        // Restrict deletions strictly to %WINDIR%\Fonts
-        string winFonts = Path.GetFullPath(WindowsFontRegistry.SystemFontsDirectory);
-        string fullTarget = Path.GetFullPath(installedPath);
-        if (!fullTarget.StartsWith(winFonts, StringComparison.OrdinalIgnoreCase))
+        // 严格限定删除目标必须位于 %WINDIR%\Fonts 目录内部（防前缀伪造如 Fonts2 及目录本身）
+        if (!WindowsFontRegistry.IsPathInsideDirectory(installedPath, WindowsFontRegistry.SystemFontsDirectory))
             return Task.FromResult(InstallResult.Failed("安全校验拒绝：卸载路径不在系统 Fonts 目录内。"));
 
+        string fullTarget = Path.GetFullPath(installedPath);
         return Task.FromResult(WindowsFontRegistry.UninstallFromHive(fullTarget, registryValueName, InstallScope.AllUsers));
     }
 

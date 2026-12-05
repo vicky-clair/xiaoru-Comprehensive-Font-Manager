@@ -137,8 +137,8 @@ zhiti/
 │   ├── ZhiTi.Scanner/              # 隔离解析工作进程
 │   └── ZhiTi.Cli/                  # zhiti.exe 命令行工具
 ├── tests/
-│   ├── ZhiTi.OpenType.Tests/       # 11 项核心解析/词边界分类/编辑/WOFF/QuickMatch/畸形样本测试
-│   └── ZhiTi.Application.Tests/    # 9 项 FTS5/5 态筛选/PDF 压缩流/安全策略/审计哈希链/Vault 集成测试
+│   ├── ZhiTi.OpenType.Tests/       # 13 项核心解析/WOFF 压缩炸弹/词边界分类/编辑/QuickMatch/畸形样本测试
+│   └── ZhiTi.Application.Tests/    # 10 项 FTS5/5 态筛选/PDF 压缩流/目录边界与白名单策略/审计哈希链/Vault 集成测试
 ├── policy/                         # ADMX / ADML 组策略模板
 ├── build/                          # Generate-AppIcons.ps1、Package-Release.ps1、ZhiTiFontManager.iss
 └── docs/                           # 技术参考文档与审计优化文档
@@ -225,9 +225,9 @@ zhiti/
 
 ## 10. 测试验证与打包分发
 
-### 10.1 自动化测试覆盖（20/20 全部通过）
-- `ZhiTi.OpenType.Tests`（11 项）：合成 TTF 本地化与覆盖率解析、中英文家族名双提取、分类器词边界防误判（`Monotype`/`Decoder`/`International`/`Heidelberg`）、编辑往返校验和验证、3 类畸形字体抗崩溃测试、真实系统字体 `segoeui.ttf`/`msyh.ttc` 解析与 TTC 拆包、开源协议合规判定、WOFF 1.0 双向无损往返转换、QuickMatch 相似排序与安全替代筛选。
-- `ZhiTi.Application.Tests`（9 项）：SQLite FTS5 `trigram` 检索与授权重算、5 态激活/安装筛选模式、启动重置会话状态与 SHA-256 审计哈希链篡改检出、文件名净化与 `REG_BINARY`/`QWORD` 不受信任字体阻止位解析、策略与 RBAC 拦截审计、Vault SHA-256 幂等去重与 HTML/CSV 导出、DOCX/PDF/CSS 与 PDF Flate `/ObjStm` 压缩流缺字检测、持久激活与 WOFF 转换服务集成测试。
+### 10.1 自动化测试覆盖（23/23 全部通过）
+- `ZhiTi.OpenType.Tests`（13 项）：合成 TTF 本地化与覆盖率解析、中英文家族名双提取、分类器词边界防误判、WOFF1 400MB 累计压缩炸弹零分配拦截、合规目录边界与 `Id==0` 相似匹配、编辑往返校验和验证、3 类畸形字体抗崩溃测试、真实系统字体 `segoeui.ttf`/`msyh.ttc` 解析与 TTC 拆包、开源协议合规判定、WOFF 1.0 双向无损往返转换、QuickMatch 相似排序与安全替代筛选。
+- `ZhiTi.Application.Tests`（10 项）：SQLite FTS5 `trigram` 检索与授权重算、5 态激活/安装筛选模式、启动重置会话状态与 SHA-256 审计哈希链篡改检出、Broker 目录边界严格校验与 `AllowedSources` 白名单策略拦截、文件名净化与 `REG_BINARY`/`QWORD` 不受信任字体阻止位解析、策略与 RBAC 拦截审计、Vault SHA-256 幂等去重与 HTML/CSV 导出、DOCX/PDF/CSS 与 PDF Flate `/ObjStm` 压缩流缺字检测、持久激活与 WOFF 转换服务集成测试。
 
 ### 10.2 双模式安装包打包管线（`build/Package-Release.ps1` + `ZhiTiFontManager.iss`）
 1. 通过 `SatelliteResourceLanguages` 仅保留 `zh-Hans;zh-CN;en;en-US` 语言资源包。

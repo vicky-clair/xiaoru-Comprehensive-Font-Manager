@@ -161,4 +161,26 @@ public static class WindowsFontRegistry
         var invalid = Path.GetInvalidFileNameChars();
         return new string(nameOnly.Where(c => !invalid.Contains(c) && c != '\\' && c != '/').ToArray()).Trim();
     }
+
+    /// <summary>
+    /// 严格校验目标路径是否位于指定根目录内部（禁止根目录本身、前缀伪造如 Fonts2 以及 .. 路径穿越）。
+    /// </summary>
+    public static bool IsPathInsideDirectory(string targetPath, string rootDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(targetPath) || string.IsNullOrWhiteSpace(rootDirectory))
+            return false;
+
+        try
+        {
+            string normalizedRoot = Path.GetFullPath(rootDirectory)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+            string fullTarget = Path.GetFullPath(targetPath);
+            return fullTarget.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
 }

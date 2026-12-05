@@ -396,6 +396,71 @@ public sealed class ApplicationIntegrationTests : IDisposable
         Assert.Equal(idInactive, inactRes.Items[0].Id);
     }
 
+    private sealed class NoopScannerClient : IIsolatedScannerClient
+    {
+        public bool IsAvailable => false;
+        public Task<ZhiTi.Ipc.ScannedFontDto?> TryParseInSandboxAsync(string filePath, CancellationToken ct = default) =>
+            Task.FromResult<ZhiTi.Ipc.ScannedFontDto?>(null);
+        public void Dispose() { }
+    }
+
+    private sealed class NoopInstallService : IFontInstallService
+    {
+        public Task<InstallResult> InstallAsync(string filePath, string registryValueName, InstallScope scope, bool overwrite = false, CancellationToken ct = default) =>
+            Task.FromResult(InstallResult.Failed("noop"));
+        public Task<InstallResult> UninstallAsync(string installedPath, string registryValueName, InstallScope scope, CancellationToken ct = default) =>
+            Task.FromResult(InstallResult.Failed("noop"));
+        public Task<ActivationResult> ActivateAsync(string filePath, long? faceId = null, CancellationToken ct = default) =>
+            Task.FromResult(ActivationResult.Failed("noop"));
+        public Task<ActivationResult> DeactivateAsync(string filePath, long? faceId = null, CancellationToken ct = default) =>
+            Task.FromResult(ActivationResult.Failed("noop"));
+        public IReadOnlyDictionary<string, (InstallScope Scope, string RegistryName)> EnumerateInstalledFonts() =>
+            new Dictionary<string, (InstallScope, string)>();
+        public bool IsSessionActivated(string filePath) => false;
+    }
+
+    [Fact]
+    public async Task BrokerPathBoundary_AndAllowedSourcesPolicy_BlockUnauthorizedDirectories()
+    {
+        // A-1: 严格校验目录边界，拦截 Fonts2 前缀伪造、根目录本身与 .. 路径穿越
+        string winFonts = WindowsFontRegistry.SystemFontsDirectory;
+        Assert.True(WindowsFontRegistry.IsPathInsideDirectory(Path.Combine(winFonts, "arial.ttf"), winFonts));
+        Assert.False(WindowsFontRegistry.IsPathInsideDirectory(winFonts, winFonts));
+        Assert.False(WindowsFontRegistry.IsPathInsideDirectory(winFonts + "2\\evil.ttf", winFonts));
+        Assert.False(WindowsFontRegistry.IsPathInsideDirectory(Path.Combine(winFonts, "..", "System32", "cmd.exe"), winFonts));
+
+        // A-3: AllowedSources 策略真实拦截白名单之外的自定义字体目录并写入审计日志
+        string allowedDir = Path.Combine(_tempDir, "ApprovedFonts");
+        string blockedDir = Path.Combine(_tempDir, "UntrustedFonts");
+        Directory.CreateDirectory(allowedDir);
+        Directory.CreateDirectory(blockedDir);
+        await File.WriteAllBytesAsync(Path.Combine(allowedDir, "ok.ttf"), CreateSampleTtf("OkFont", "GOOG", "SIL OFL", "白名单体", 0));
+        await File.WriteAllBytesAsync(Path.Combine(blockedDir, "no.ttf"), CreateSampleTtf("NoFont", "GOOG", "SIL OFL", "黑名单体", 0));
+
+        var policy = new StubPolicyProvider(new EnterprisePolicy(AllowedSources: [allowedDir]));
+        var vault = new VaultService(Path.Combine(_tempDir, "VaultPolicy"), _audit);
+        using var scanner = new NoopScannerClient();
+        var scanSvc = new FontScanService(
+            _repo,
+            new NoopInstallService(),
+            vault,
+            _audit,
+            policy,
+            scanner,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<FontScanService>.Instance);
+
+        long blockedSrcId = await _repo.UpsertSourceAsync(new FontSource(0, "Blocked", blockedDir, "Folder", true, true));
+        var blockedRes = await scanSvc.ScanSourceAsync(new FontSource(blockedSrcId, "Blocked", blockedDir, "Folder", true, true));
+        Assert.Equal(0, blockedRes.TotalDiscovered);
+
+        long allowedSrcId = await _repo.UpsertSourceAsync(new FontSource(0, "Allowed", allowedDir, "Folder", true, true));
+        var allowedRes = await scanSvc.ScanSourceAsync(new FontSource(allowedSrcId, "Allowed", allowedDir, "Folder", true, true));
+        Assert.Equal(1, allowedRes.TotalDiscovered);
+
+        var logs = await _audit.GetRecentAsync(10);
+        Assert.Contains(logs, l => l.Action == AuditAction.PolicyBlocked && l.TargetName == "Blocked");
+    }
+
     public void Dispose()
     {
         try { Directory.Delete(_tempDir, recursive: true); } catch { }

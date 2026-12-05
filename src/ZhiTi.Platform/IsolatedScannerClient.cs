@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using StreamJsonRpc;
+using ZhiTi.Core.Models;
 using ZhiTi.Ipc;
 
 namespace ZhiTi.Platform;
@@ -39,16 +40,40 @@ public sealed class IsolatedScannerClient(ILogger<IsolatedScannerClient> logger)
             timeoutCts.CancelAfter(TimeSpan.FromSeconds(10));
             return await proxy.ParseFontFileAsync(filePath, timeoutCts.Token);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            logger.LogWarning(ex, "Isolated scanner failed for {Path}, resetting worker and falling back.", filePath);
+            // 隔离进程崩溃或超时时，绝不回退主进程解析恶意样本，直接重置子进程并标记为损坏以保护主界面
+            logger.LogWarning(ex, "Isolated scanner crashed or timed out for {Path}; blocking fallback to protect host.", filePath);
             ResetWorker();
-            return null;
+            return CreateQuarantinedCorruptedDto(filePath, $"隔离解析子进程异常终止或超时（已阻止主进程回退以防崩溃）: {ex.Message}");
         }
         finally
         {
             _lock.Release();
         }
+    }
+
+    private static ScannedFontDto CreateQuarantinedCorruptedDto(string filePath, string reason)
+    {
+        var fi = new FileInfo(filePath);
+        long size = fi.Exists ? fi.Length : 0;
+        DateTimeOffset mtime = fi.Exists ? fi.LastWriteTimeUtc : DateTimeOffset.UtcNow;
+        string name = Path.GetFileNameWithoutExtension(filePath);
+        var rec = new FontFaceRecord
+        {
+            FilePath = filePath,
+            FileSize = size,
+            Format = FontFormat.Unknown,
+            FileStatus = FontFileStatus.Corrupted,
+            ValidationMessage = reason,
+            FamilyName = name,
+            EnglishFamilyName = name,
+            FullName = name,
+            Category = FontCategory.Uncategorized,
+            ComplianceRisk = ComplianceRisk.Unknown,
+            IndexedAt = DateTimeOffset.UtcNow,
+        };
+        return new ScannedFontDto(filePath, "", size, mtime, FontFormat.Unknown, FontFileStatus.Corrupted, reason, [rec]);
     }
 
     private IFontScanner? EnsureStarted()

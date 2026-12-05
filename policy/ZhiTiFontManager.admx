@@ -1,40 +1,66 @@
 <?xml version="1.0" encoding="utf-8"?>
 <policyDefinitions xmlns:xsd="http://www.w3.org/2001/XMLSchema"
                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-                   revision="1.0" schemaVersion="1.0"
+                   revision="1.1" schemaVersion="1.0"
                    xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
   <policyNamespaces>
     <target prefix="zhiti" namespace="ZhiTi.Policies.FontManager" />
     <using prefix="windows" namespace="Microsoft.Policies.Windows" />
   </policyNamespaces>
-  <resources minRequiredRevision="1.0" />
+  <resources minRequiredRevision="1.1" />
   <categories>
     <category name="ZhiTiFontManager" displayName="$(string.ZhiTiFontManager)" />
   </categories>
+  <!-- 安全加固：全部策略严格限定为 class="Machine"（仅 HKLM\SOFTWARE\Policies\ZhiTi\FontManager），防普通用户经 HKCU 绕过 -->
   <policies>
-    <policy name="AllowSystemInstall" class="Both" displayName="$(string.AllowSystemInstall)" explainText="$(string.AllowSystemInstall_Help)" key="SOFTWARE\Policies\ZhiTi\FontManager" valueName="AllowSystemInstall">
+    <policy name="AllowUserInstall" class="Machine" displayName="$(string.AllowUserInstall)" explainText="$(string.AllowUserInstall_Help)" key="SOFTWARE\Policies\ZhiTi\FontManager" valueName="AllowUserInstall">
       <parentCategory ref="ZhiTiFontManager" />
       <supportedOn ref="windows:SUPPORTED_Windows_10_0" />
       <enabledValue><decimal value="1" /></enabledValue>
       <disabledValue><decimal value="0" /></disabledValue>
     </policy>
-    <policy name="AllowFontEditing" class="Both" displayName="$(string.AllowFontEditing)" explainText="$(string.AllowFontEditing_Help)" key="SOFTWARE\Policies\ZhiTi\FontManager" valueName="AllowFontEditing">
+    <policy name="AllowSystemInstall" class="Machine" displayName="$(string.AllowSystemInstall)" explainText="$(string.AllowSystemInstall_Help)" key="SOFTWARE\Policies\ZhiTi\FontManager" valueName="AllowSystemInstall">
       <parentCategory ref="ZhiTiFontManager" />
       <supportedOn ref="windows:SUPPORTED_Windows_10_0" />
       <enabledValue><decimal value="1" /></enabledValue>
       <disabledValue><decimal value="0" /></disabledValue>
     </policy>
-    <policy name="AllowFsTypeEditing" class="Both" displayName="$(string.AllowFsTypeEditing)" explainText="$(string.AllowFsTypeEditing_Help)" key="SOFTWARE\Policies\ZhiTi\FontManager" valueName="AllowFsTypeEditing">
+    <policy name="AllowFontEditing" class="Machine" displayName="$(string.AllowFontEditing)" explainText="$(string.AllowFontEditing_Help)" key="SOFTWARE\Policies\ZhiTi\FontManager" valueName="AllowFontEditing">
       <parentCategory ref="ZhiTiFontManager" />
       <supportedOn ref="windows:SUPPORTED_Windows_10_0" />
       <enabledValue><decimal value="1" /></enabledValue>
       <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="AllowFsTypeEditing" class="Machine" displayName="$(string.AllowFsTypeEditing)" explainText="$(string.AllowFsTypeEditing_Help)" key="SOFTWARE\Policies\ZhiTi\FontManager" valueName="AllowFsTypeEditing">
+      <parentCategory ref="ZhiTiFontManager" />
+      <supportedOn ref="windows:SUPPORTED_Windows_10_0" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="DefaultRole" class="Machine" displayName="$(string.DefaultRole)" explainText="$(string.DefaultRole_Help)" key="SOFTWARE\Policies\ZhiTi\FontManager" presentation="$(presentation.DefaultRole)">
+      <parentCategory ref="ZhiTiFontManager" />
+      <supportedOn ref="windows:SUPPORTED_Windows_10_0" />
+      <elements>
+        <enum id="DefaultRoleEnum" valueName="DefaultRole">
+          <item displayName="$(string.Role_Viewer)"><value><decimal value="0" /></value></item>
+          <item displayName="$(string.Role_Designer)"><value><decimal value="1" /></value></item>
+          <item displayName="$(string.Role_Librarian)"><value><decimal value="2" /></value></item>
+          <item displayName="$(string.Role_Admin)"><value><decimal value="3" /></value></item>
+        </enum>
+      </elements>
     </policy>
     <policy name="BlockedVendors" class="Machine" displayName="$(string.BlockedVendors)" explainText="$(string.BlockedVendors_Help)" key="SOFTWARE\Policies\ZhiTi\FontManager" presentation="$(presentation.BlockedVendors)">
       <parentCategory ref="ZhiTiFontManager" />
       <supportedOn ref="windows:SUPPORTED_Windows_10_0" />
       <elements>
         <multiText id="BlockedVendorsList" valueName="BlockedVendors" />
+      </elements>
+    </policy>
+    <policy name="AllowedSources" class="Machine" displayName="$(string.AllowedSources)" explainText="$(string.AllowedSources_Help)" key="SOFTWARE\Policies\ZhiTi\FontManager" presentation="$(presentation.AllowedSources)">
+      <parentCategory ref="ZhiTiFontManager" />
+      <supportedOn ref="windows:SUPPORTED_Windows_10_0" />
+      <elements>
+        <multiText id="AllowedSourcesList" valueName="AllowedSources" />
       </elements>
     </policy>
   </policies>

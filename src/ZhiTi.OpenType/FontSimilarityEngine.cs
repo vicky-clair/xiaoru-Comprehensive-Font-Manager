@@ -31,7 +31,8 @@ public static class FontSimilarityEngine
 
         foreach (var cand in candidates)
         {
-            if (cand.Id == target.Id || string.Equals(cand.FilePath, target.FilePath, StringComparison.OrdinalIgnoreCase) && cand.FaceIndex == target.FaceIndex)
+            if ((cand.Id > 0 && cand.Id == target.Id) ||
+                (string.Equals(cand.FilePath, target.FilePath, StringComparison.OrdinalIgnoreCase) && cand.FaceIndex == target.FaceIndex))
                 continue;
             if (cand.FileStatus == FontFileStatus.Corrupted)
                 continue;

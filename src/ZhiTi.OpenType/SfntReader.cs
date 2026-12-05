@@ -51,8 +51,13 @@ public static class SfntReader
         };
     }
 
+    /// <summary>单个 WOFF 1.0 表的解压安全上限（64 MB）。</summary>
+    public const long MaxWoffSingleTableBytes = 64L * 1024 * 1024;
+    /// <summary>整个 WOFF 1.0 解包后的累计 sfnt 安全上限（256 MB，防范多表压缩炸弹 OOM）。</summary>
+    public const long MaxWoffUncompressedTotalBytes = 256L * 1024 * 1024;
+
     /// <summary>
-    /// If the input is WOFF 1.0, decompresses all tables into an in-memory sfnt buffer.
+    /// 解包 WOFF 1.0 容器为内存 sfnt 字节流：先汇总校验全部表头与累计解压总量，再按流式限额解压，杜绝压缩炸弹与恶意 origLen 预分配。
     /// </summary>
     public static byte[] UnwrapWoff1ToSfnt(ReadOnlySpan<byte> woff)
     {
@@ -68,8 +73,9 @@ public static class SfntReader
         if (dirEnd > woff.Length)
             throw new InvalidFontException("WOFF table directory exceeds file length.");
 
-        var tables = new List<(string Tag, uint Checksum, byte[] Data)>(numTables);
-        long totalSfntLength = 12 + numTables * 16;
+        // 第一阶段：先校验全部表头、偏移与累计解压总量，尚未分配任何表缓冲区
+        var headers = new (string Tag, uint Offset, uint CompLen, uint OrigLen, uint Checksum)[numTables];
+        long totalSfntLength = 12L + numTables * 16L;
 
         for (int i = 0; i < numTables; i++)
         {
@@ -82,51 +88,62 @@ public static class SfntReader
 
             if ((ulong)offset + compLen > (ulong)woff.Length)
                 throw new InvalidFontException($"WOFF table '{tag}' exceeds file length.");
-            if (origLen > 64 * 1024 * 1024)
+            if (compLen > origLen)
+                throw new InvalidFontException($"WOFF table '{tag}' compressed length ({compLen}) exceeds original length ({origLen}).");
+            if (origLen > MaxWoffSingleTableBytes)
                 throw new InvalidFontException($"WOFF table '{tag}' uncompressed size exceeds safety limit.");
 
-            byte[] raw;
-            if (compLen < origLen)
-            {
-                using var ms = new MemoryStream(woff.Slice((int)offset, (int)compLen).ToArray());
-                using var z = new ZLibStream(ms, CompressionMode.Decompress);
-                raw = new byte[origLen];
-                int read = 0;
-                while (read < raw.Length)
-                {
-                    int n = z.Read(raw, read, raw.Length - read);
-                    if (n == 0) break;
-                    read += n;
-                }
-                if (read != raw.Length)
-                    throw new InvalidFontException($"WOFF table '{tag}' decompression truncated.");
-            }
-            else
-            {
-                raw = woff.Slice((int)offset, (int)origLen).ToArray();
-            }
+            long paddedLen = ((long)origLen + 3L) & ~3L;
+            totalSfntLength += paddedLen;
+            if (totalSfntLength > MaxWoffUncompressedTotalBytes)
+                throw new InvalidFontException($"WOFF cumulative uncompressed size ({totalSfntLength:N0} bytes) exceeds 256 MB safety limit.");
 
-            tables.Add((tag, origChecksum, raw));
-            totalSfntLength += (raw.Length + 3) & ~3;
+            headers[i] = (tag, offset, compLen, origLen, origChecksum);
         }
 
-        var output = new byte[totalSfntLength];
+        // 第二阶段：安全流式解压并写入已验证容量的最终 sfnt 缓冲区（避免重复持有双份拷贝）
+        var output = new byte[(int)totalSfntLength];
         var span = output.AsSpan();
         span.WriteU32(0, flavor);
         span.WriteU16(4, (ushort)numTables);
         WriteSearchRangeFields(span, numTables);
 
         int dataPos = 12 + numTables * 16;
-        for (int i = 0; i < tables.Count; i++)
+        byte[] chunk = new byte[65536];
+        for (int i = 0; i < headers.Length; i++)
         {
-            var (tag, checksum, raw) = tables[i];
+            var (tag, offset, compLen, origLen, checksum) = headers[i];
             int recPos = 12 + i * 16;
             span.WriteTag(recPos, tag);
             span.WriteU32(recPos + 4, checksum);
             span.WriteU32(recPos + 8, (uint)dataPos);
-            span.WriteU32(recPos + 12, (uint)raw.Length);
-            raw.CopyTo(span.Slice(dataPos, raw.Length));
-            dataPos += (raw.Length + 3) & ~3;
+            span.WriteU32(recPos + 12, origLen);
+
+            if (compLen < origLen)
+            {
+                using var ms = new MemoryStream(woff.Slice((int)offset, (int)compLen).ToArray(), writable: false);
+                using var z = new ZLibStream(ms, CompressionMode.Decompress);
+                int written = 0;
+                while (written < (int)origLen)
+                {
+                    int toRead = Math.Min(chunk.Length, (int)origLen - written);
+                    int n = z.Read(chunk, 0, toRead);
+                    if (n == 0) break;
+                    chunk.AsSpan(0, n).CopyTo(span.Slice(dataPos + written, n));
+                    written += n;
+                }
+                if (written != (int)origLen)
+                    throw new InvalidFontException($"WOFF table '{tag}' decompression truncated.");
+                // 检查压缩流是否夹带超出声明 origLen 的额外数据
+                if (z.Read(chunk, 0, 1) > 0)
+                    throw new InvalidFontException($"WOFF table '{tag}' decompressed payload exceeds declared origLen.");
+            }
+            else
+            {
+                woff.Slice((int)offset, (int)origLen).CopyTo(span.Slice(dataPos, (int)origLen));
+            }
+
+            dataPos += ((int)origLen + 3) & ~3;
         }
 
         return output;

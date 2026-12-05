@@ -170,10 +170,22 @@ public static class ComplianceAnalyzer
             return (vend, ComplianceRisk.Low);
         }
 
-        // Check Windows built-in fonts
-        string winFonts = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Fonts");
-        bool inWinFonts = !string.IsNullOrEmpty(filePath) &&
-                          filePath.StartsWith(winFonts, StringComparison.OrdinalIgnoreCase);
+        // 严格按目录分隔符边界判断是否位于 Windows 系统字体目录内（避免 Fonts2 等前缀误判）
+        string winFontsRoot = Path.GetFullPath(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Fonts"))
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            + Path.DirectorySeparatorChar;
+        bool inWinFonts = false;
+        if (!string.IsNullOrWhiteSpace(filePath))
+        {
+            try
+            {
+                inWinFonts = Path.GetFullPath(filePath).StartsWith(winFontsRoot, StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                inWinFonts = false;
+            }
+        }
 
         foreach (var rule in FoundryRules)
         {

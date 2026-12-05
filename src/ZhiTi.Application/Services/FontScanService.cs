@@ -16,6 +16,7 @@ public sealed class FontScanService(
     IFontInstallService installService,
     IVaultService vaultService,
     IAuditLog auditLog,
+    IPolicyProvider policyProvider,
     IIsolatedScannerClient scannerClient,
     ILogger<FontScanService> logger) : IFontScanService
 {
@@ -70,6 +71,19 @@ public sealed class FontScanService(
     /// <summary>并行增量扫描单个字体源：跳过未变更文件、清理已删除索引、不可信自定义目录优先经隔离进程解析。</summary>
     public async Task<ScanProgress> ScanSourceAsync(FontSource source, IProgress<ScanProgress>? progress = null, CancellationToken ct = default)
     {
+        // 若企业 HKLM 组策略配置了 AllowedSources 白名单，自定义目录必须在白名单根路径内才允许扫描
+        if (string.Equals(source.Kind, "Folder", StringComparison.OrdinalIgnoreCase))
+        {
+            var policy = policyProvider.GetCurrentPolicy();
+            if (policy.AllowedSources is { Count: > 0 } && !IsPathAllowedByPolicy(source.Path, policy.AllowedSources))
+            {
+                logger.LogWarning("Blocked scanning custom font source {Path} by AllowedSources policy.", source.Path);
+                await auditLog.WriteAsync(AuditAction.PolicyBlocked, null, source.Name,
+                    new { reason = "AllowedSources", source.Path }, ct);
+                return new ScanProgress(0, 0, 0, 0, 0, $"已按企业策略拦截未授权目录: {source.Path}");
+            }
+        }
+
         if (!Directory.Exists(source.Path))
         {
             logger.LogWarning("Font source directory does not exist: {Path}", source.Path);
@@ -144,7 +158,8 @@ public sealed class FontScanService(
                         return;
                     }
 
-                    bool useSandbox = string.Equals(source.Kind, "Folder", StringComparison.OrdinalIgnoreCase) && scannerClient.IsAvailable;
+                    // 所有非系统目录来源（Folder / Vault / User）均优先通过隔离解析子进程扫描，降低主进程暴露面
+                    bool useSandbox = !string.Equals(source.Kind, "System", StringComparison.OrdinalIgnoreCase) && scannerClient.IsAvailable;
                     FontFileRecord fileRec;
                     IReadOnlyList<FontFaceRecord> faces;
                     FontFileStatus status;
@@ -229,5 +244,28 @@ public sealed class FontScanService(
         var upsertedIds = await repository.UpsertFileWithFacesAsync(fileRec, faces, ct);
         await repository.RecomputeComplianceAsync(ct);
         return upsertedIds.Count > 0 ? await repository.GetFaceByIdAsync(upsertedIds[0], ct) : null;
+    }
+
+    private static bool IsPathAllowedByPolicy(string candidatePath, IReadOnlyList<string> allowedRoots)
+    {
+        try
+        {
+            string fullCand = Path.GetFullPath(candidatePath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            foreach (string rawRoot in allowedRoots)
+            {
+                if (string.IsNullOrWhiteSpace(rawRoot)) continue;
+                string fullRoot = Path.GetFullPath(rawRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                if (string.Equals(fullCand, fullRoot, StringComparison.OrdinalIgnoreCase) ||
+                    WindowsFontRegistry.IsPathInsideDirectory(fullCand, fullRoot))
+                {
+                    return true;
+                }
+            }
+        }
+        catch
+        {
+            return false;
+        }
+        return false;
     }
 }

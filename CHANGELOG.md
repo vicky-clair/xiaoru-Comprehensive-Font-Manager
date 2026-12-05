@@ -11,6 +11,12 @@
 - **修复 Untrusted Font Blocking 注册表类型兼容**：支持解析 `REG_BINARY`（8 字节 `byte[]`）、`QWORD` 与 `DWORD` 位标志。
 - **接入隔离沙箱解析进程**：新增 `IsolatedScannerClient`，扫描外部不可信自定义目录时优先通过 `ZhiTi.Scanner.exe` stdio JSON-RPC 隔离解析，10 秒超时自动复位并平滑回退。
 - **审计日志防篡改哈希链**：`audit_logs` 新增 `prev_hash` / `entry_hash` SHA-256 哈希链，支持一键校验与在审计日志页顶部实时展示校验状态。
+- **二轮深度安全加固（A-1..A-4 / A-6 / A-8）**：
+  - `WindowsFontRegistry.IsPathInsideDirectory` 严格校验目录分隔符边界，同时加固 `ZhiTi.Broker` 卸载边界（拒绝 `Fonts2` 前缀伪造、根目录本身与 `..` 穿越）与 `ComplianceAnalyzer` 系统字体目录判断；
+  - `SfntReader.UnwrapWoff1ToSfnt` 先汇总校验全部表头与 256 MB 累计解压上限，改为 64 KB 流式限额解压防恶意 `origLen` 预分配与 WOFF1 压缩炸弹 OOM；
+  - `policy/ZhiTiFontManager.admx` 与 `adml` 统一 `class="Machine"` 并补齐全部 7 项策略（`AllowUserInstall`/`DefaultRole`/`AllowedSources` 等），且在 `FontScanService` 中正式强制执行 `AllowedSources` 目录白名单拦截并记录审计事件；
+  - 隔离解析子进程扫描扩展至所有非系统来源（Folder / Vault / User），且子进程崩溃或超时时直接隔离标记为 `Corrupted` 而不再回退主进程解析；
+  - `Directory.Build.props` 恢复启用 `CA5394` 安全分析器；修复 `FontSimilarityEngine` 未入库对象（`Id == 0`）过滤边界；自动化回归测试扩充至 23/23 全部通过。
 
 ### 界面体验与核心功能优化 (P1)
 - **彻底重构浅色 / 深色双主题对比度**：修复切换浅色模式时白底上文字不可见问题——将 `RequestedTheme` 作用于根 `ShellPage` 并监听 `ActualThemeChanged` 联动窗口标题栏与预览画布；为所有卡片、列表项、徽章与元数据行配置高对比度 `AppTextPrimaryBrush` / `AppTextSecondaryBrush` 与动态双色 WCAG 徽章画刷。

@@ -52,7 +52,7 @@ cd xiaoru-Comprehensive-Font-Manager
 # 2. 构建整个解决方案（12 个项目，0 警告 0 错误）
 dotnet build ZhiTi.slnx -c Release
 
-# 3. 运行全部自动化测试（20 项单元与安全集成测试）
+# 3. 运行全部自动化测试（23 项单元与安全集成测试）
 dotnet test ZhiTi.slnx -c Release --no-build
 
 # 4. 启动 WinUI 3 桌面应用
@@ -183,6 +183,7 @@ zhiti audit-verify
 | `AllowFsTypeEditing` | DWORD | `0` | 是否允许修改 `OS/2 fsType` 嵌入权限位（默认禁用） |
 | `DefaultRole` | DWORD | 未部署策略时 `3 (Admin)`；已部署 HKLM 策略时默认降级 `1 (Designer)` | RBAC 默认角色（`0=Viewer, 1=Designer, 2=Librarian, 3=Admin`） |
 | `BlockedVendors` | MULTI_SZ | 空 | 禁止安装的厂商 ID 或厂商名称列表（如 `FZ`、`HY`） |
+| `AllowedSources` | MULTI_SZ | 空 | 允许扫描的自定义字体目录根路径白名单（留空不限制，越界目录将被拦截并记入审计日志） |
 
 ---
 
@@ -229,8 +230,8 @@ zhiti audit-verify
 │   ├── ZhiTi.Scanner/                  # 隔离解析子进程（stdio JSON-RPC）
 │   └── ZhiTi.Cli/                      # 企业命令行工具 zhiti.exe（12 个子命令）
 ├── tests/
-│   ├── ZhiTi.OpenType.Tests/           # OpenType 引擎、分类边界、WOFF 转换、QuickMatch 与畸形样本测试（11 项）
-│   └── ZhiTi.Application.Tests/        # SQLite FTS5、5 态筛选、PDF 压缩流、策略安全、审计哈希链与 Vault 测试（9 项）
+│   ├── ZhiTi.OpenType.Tests/           # OpenType 引擎、WOFF 压缩炸弹、分类边界、QuickMatch 与畸形样本测试（13 项）
+│   └── ZhiTi.Application.Tests/        # SQLite FTS5、5 态筛选、PDF 压缩流、路径边界与白名单策略、审计哈希链测试（10 项）
 ├── policy/                             # Active Directory / Intune ADMX & ADML 组策略模板
 ├── build/                              # 图标生成脚本、双模式打包脚本与 Inno Setup 安装脚本
 └── docs/                               # 技术参考文档与审计整改记录

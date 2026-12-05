@@ -281,4 +281,48 @@ public sealed class OpenTypeEngineTests
         Assert.Equal(FontCategory.Monospace, FontClassifier.Classify("Fira Code", "Fira Code Regular", null, isMonospace: false, cjkCoverage: 0));
         Assert.Equal(FontCategory.SansSerif, FontClassifier.Classify("Inter", "Inter Regular", null, isMonospace: false, cjkCoverage: 0));
     }
+
+    [Fact]
+    public void Woff1DecompressionBomb_ExceedingCumulativeLimit_RejectedBeforeAllocation()
+    {
+        // A-2: 构造 10 张表、每张声称 origLen = 40MB（累计 400MB > 256MB 上限）但实际仅几百字节的畸形 WOFF1
+        int numTables = 10;
+        var woff = new byte[44 + numTables * 20 + 16];
+        var s = woff.AsSpan();
+        s.WriteTag(0, "wOFF");
+        s.WriteU32(4, SfntReader.SfntTrueType);
+        s.WriteU32(8, (uint)woff.Length);
+        s.WriteU16(12, (ushort)numTables);
+
+        for (int i = 0; i < numTables; i++)
+        {
+            int p = 44 + i * 20;
+            s.WriteTag(p, $"T{i:000}");
+            s.WriteU32(p + 4, (uint)(44 + numTables * 20)); // offset
+            s.WriteU32(p + 8, 8);                           // compLen = 8 bytes
+            s.WriteU32(p + 12, 40 * 1024 * 1024);           // origLen = 40 MB each -> 400 MB total
+            s.WriteU32(p + 16, 0);
+        }
+
+        // OpenTypeParser 必须捕获 InvalidFontException 并标记为 Corrupted，绝不 OOM 崩溃
+        var parsed = OpenTypeParser.ParseBytes(woff, "bomb.woff");
+        Assert.Equal(FontFileStatus.Corrupted, parsed.Status);
+        Assert.Contains("256 MB", parsed.ValidationMessage ?? "", StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void ComplianceAnalyzer_AndSimilarityEngine_RespectDirectoryBoundaryAndZeroId()
+    {
+        // A-8: C:\Windows\Fonts2\... 不得被前缀误判为 Windows 系统字体目录
+        string fakeDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Fonts2", "custom.ttf");
+        var (_, risk) = ComplianceAnalyzer.Analyze("UNKN", "UnknownFoundry", "", "", "CustomFont", 0, fakeDir);
+        Assert.Equal(ComplianceRisk.Unknown, risk);
+
+        // FontSimilarityEngine: 未入库对象（Id == 0）不得全部被自己过滤跳过
+        var t = new FontFaceRecord { Id = 0, FilePath = "t.ttf", FamilyName = "Alpha", Category = FontCategory.SansSerif, Weight = 400, Scripts = "Latin" };
+        var c = new FontFaceRecord { Id = 0, FilePath = "c.ttf", FamilyName = "Beta", Category = FontCategory.SansSerif, Weight = 400, Scripts = "Latin" };
+        var matches = FontSimilarityEngine.FindSimilar(t, [t, c], topK: 5);
+        Assert.Single(matches);
+        Assert.Equal("Beta", matches[0].Face.FamilyName);
+    }
 }
