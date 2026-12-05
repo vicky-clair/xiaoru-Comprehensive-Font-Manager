@@ -11,3 +11,4 @@ AppPackages/
 BundleArtifacts/
 dist/
 .nuget-local/
+.memsearch/
